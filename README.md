@@ -2,7 +2,7 @@
 
 A **fake** multi-window macOS “hacker IDE” toy — mash the keyboard, watch Exploit-Flow “Access Granted” moments, and see the network map light up.
 
-Inspired by [hackertyper.net](https://hackertyper.net/). Pure joke / **Attrappe**. Nothing real hacks anything. No network calls. No credentials. No malware.
+Inspired by [hackertyper.net](https://hackertyper.net/). Pure joke / demo. Nothing real hacks anything. No network calls. No credentials. No malware.
 
 > **Disclaimer:** Theatrical demo for impressing friends. It does **not** scan, sniff, SSH, exploit, or connect to anything.
 

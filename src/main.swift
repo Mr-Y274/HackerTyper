@@ -168,7 +168,7 @@ final class LaunchPickerController: NSObject {
         title.textColor = .white
         title.frame = NSRect(x: 24, y: 220, width: 370, height: 24)
 
-        let subtitle = NSTextField(wrappingLabelWithString: "Pure Attrappe — fake theatrical windows only. Multi-select allowed.")
+        let subtitle = NSTextField(wrappingLabelWithString: "Fake theatrical windows only. Multi-select allowed.")
         subtitle.font = NSFont.systemFont(ofSize: 12)
         subtitle.textColor = NSColor(calibratedWhite: 0.7, alpha: 1)
         subtitle.frame = NSRect(x: 24, y: 188, width: 370, height: 36)
@@ -343,7 +343,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc private func showAbout() {
         let alert = NSAlert()
         alert.messageText = "HackerTyper"
-        alert.informativeText = "Pure Attrappe / theatrical fake hacker IDE.\nNothing real. No network. No hacking."
+        alert.informativeText = "Theatrical fake hacker IDE.\nNothing real. No network. No hacking."
         alert.runModal()
     }
 
