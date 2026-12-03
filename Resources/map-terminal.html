@@ -42,19 +42,26 @@
   .link {
     stroke: #3a4558; stroke-width: 2.2; fill: none;
     stroke-linecap: round; stroke-linejoin: round;
+    stroke-dasharray: 7 8; /* all edges dashed + static by default */
   }
-  .link.pending { stroke: #6a7588; stroke-dasharray: 7 8; animation: dash 1.4s linear infinite; }
-  .link.cross { stroke: #4d7cff; stroke-opacity: 0.55; stroke-width: 1.6; stroke-dasharray: 3 7; }
-  .link.ok { stroke: rgba(61,214,140,0); }
+  .link.pending { stroke: #6a7588; stroke-dasharray: 7 8; }
+  .link.cross { stroke: #4d7cff; stroke-opacity: 0.55; stroke-width: 1.6; stroke-dasharray: 5 7; }
+  .link.ok { stroke: rgba(61,214,140,0); stroke-dasharray: none; } /* under solid green trail */
   .link.fail {
-    stroke: #ff5f57; stroke-width: 3.5;
+    stroke: #ff5f57; stroke-width: 3.5; stroke-dasharray: 7 8;
     filter: drop-shadow(0 0 6px rgba(255,95,87,0.7));
   }
   .link.divert {
-    stroke: #f5a524; stroke-width: 2.5; stroke-dasharray: 5 7;
-    animation: dash 1.1s linear infinite;
+    stroke: #f5a524; stroke-width: 2.5; stroke-dasharray: 6 7;
   }
-  @keyframes dash { to { stroke-dashoffset: -56; } }
+  /* Only the current attempt / active probe path moves */
+  .link.active {
+    stroke: var(--cyan); stroke-width: 3; stroke-opacity: 1;
+    stroke-dasharray: 8 10;
+    animation: dash-move 0.9s linear infinite;
+    filter: drop-shadow(0 0 6px rgba(94,200,240,0.55));
+  }
+  @keyframes dash-move { to { stroke-dashoffset: -72; } }
   .node-g circle.core {
     fill: var(--node); stroke: #4a5568; stroke-width: 2.5;
     transition: fill 0.3s ease, stroke 0.3s ease, filter 0.3s ease;
@@ -255,8 +262,28 @@ function setLinkKind(aId, bId, kind) {
   links.forEach((l) => {
     if ((l.a === aId && l.b === bId) || (l.a === bId && l.b === aId)) {
       l.kind = kind;
-      l.el.classList.remove("pending", "ok", "fail", "divert", "cross");
+      l.el.classList.remove("pending", "ok", "fail", "divert", "cross", "active");
       l.el.classList.add(kind);
+    }
+  });
+}
+
+/** Only the edge into the current frontier animates; everything else stays static dashes. */
+function refreshActiveLink() {
+  links.forEach((l) => {
+    l.el.classList.remove("active");
+    if (l.kind === "pending" || l.kind === "divert" || l.kind === "cross" || l.kind === "fail") {
+      // keep static dash classes as-is
+    }
+  });
+  if (!frontierId || !trailIds.length) return;
+  const prevId = trailIds[trailIds.length - 1];
+  links.forEach((l) => {
+    const touches =
+      (l.a === prevId && l.b === frontierId) ||
+      (l.b === prevId && l.a === frontierId);
+    if (touches && (l.kind === "pending" || l.kind === "divert")) {
+      l.el.classList.add("active");
     }
   });
 }
@@ -325,6 +352,7 @@ function setFrontier(id) {
   const el = document.getElementById("node-" + id);
   if (el) { const n = nodes.get(id); if (n && n.status === "pending") el.classList.add("active"); }
   waitingForGrant = true;
+  refreshActiveLink();
 }
 function flashBanner(ok, host) {
   bannerEl.className = `banner show ${ok ? "ok" : "fail"}`;
