@@ -426,6 +426,22 @@
     font-family: var(--font);
     font-size: 11px;
   }
+  .access-flash {
+    position: fixed; inset: 0; z-index: 40; pointer-events: none;
+    display: grid; place-items: center; opacity: 0; transition: opacity 0.18s ease;
+  }
+  .access-flash.show { opacity: 1; }
+  .access-flash.show.ok { background: radial-gradient(circle at 50% 40%, rgba(137,209,133,0.22), transparent 55%); }
+  .access-flash.show.fail { background: radial-gradient(circle at 50% 40%, rgba(244,135,113,0.22), transparent 55%); }
+  .access-banner {
+    font-family: var(--font); font-size: 22px; font-weight: 800; letter-spacing: 2px;
+    padding: 14px 22px; border-radius: 8px; transform: scale(0.92); transition: transform 0.2s ease;
+  }
+  .access-flash.show .access-banner { transform: scale(1); }
+  .access-banner.ok { color: #89d185; border: 1px solid #89d185; background: rgba(0,0,0,0.55); }
+  .access-banner.fail { color: #f48771; border: 1px solid #f48771; background: rgba(0,0,0,0.55); }
+  .statusbar.access-ok { background: #2e7d32 !important; }
+  .statusbar.access-fail { background: #c62828 !important; }
 
   ::-webkit-scrollbar { width: 10px; height: 10px; }
   ::-webkit-scrollbar-thumb { background: var(--scrollbar); }
@@ -433,6 +449,7 @@
 </style>
 </head>
 <body>
+<div class="access-flash" id="access-flash"><div class="access-banner" id="access-banner">ACCESS GRANTED</div></div>
 <div class="app" id="app">
   <header class="titlebar">
     <nav class="menu">
@@ -538,6 +555,7 @@
   </footer>
 </div>
 
+<script src="shared.js"></script>
 <script>
 /* ========= Preloaded "hacker" Python source ========= */
 const SOURCE = `
@@ -854,6 +872,45 @@ const gutterEl = document.getElementById("gutter");
 const terminalEl = document.getElementById("terminal");
 const statusPos = document.getElementById("status-pos");
 const hintEl = document.getElementById("hint");
+const accessFlash = document.getElementById("access-flash");
+const accessBanner = document.getElementById("access-banner");
+const statusBar = document.querySelector(".statusbar");
+
+const ACCESS_MOMENTS = [
+  { tick: 48, hostId: "dc01", ok: true },
+  { tick: 90, hostId: "filesrv", ok: true },
+  { tick: 120, hostId: "jump", ok: false },
+  { tick: 150, hostId: "gateway", ok: true },
+];
+const firedAccess = new Set();
+
+function showAccessFlash(host, ok, broadcast) {
+  accessBanner.textContent = ok ? `ACCESS GRANTED — ${host}` : `ACCESS DENIED — ${host}`;
+  accessBanner.className = `access-banner ${ok ? "ok" : "fail"}`;
+  accessFlash.className = `access-flash show ${ok ? "ok" : "fail"}`;
+  if (statusBar) {
+    statusBar.classList.remove("access-ok", "access-fail");
+    statusBar.classList.add(ok ? "access-ok" : "access-fail");
+  }
+  appendLog(`<span class="term-${ok ? "ok" : "err"}">[${ok ? "GRANTED" : "DENIED"}]</span> ${host}`);
+  liveLine = buildLiveLine();
+  renderTerminal();
+  setTimeout(() => {
+    accessFlash.className = "access-flash";
+    if (statusBar) statusBar.classList.remove("access-ok", "access-fail");
+  }, 1100);
+  if (broadcast && window.HT) {
+    HT.broadcastAccessGranted(
+      (HT.HOSTS.find((h) => h.name === host || h.id === host) || { id: host }).id,
+      ok
+    );
+  }
+}
+
+window.__htOnEvent = function (evt) {
+  if (!evt || evt.type !== "accessGranted") return;
+  showAccessFlash(evt.host || evt.hostId || "target", !!evt.ok, false);
+};
 
 let sourceIndex = 0;
 let shown = "";
@@ -1125,6 +1182,7 @@ function kickoffTerminalRun() {
   liveLine = buildLiveLine();
   renderTerminal();
 
+  firedAccess.clear();
   stopLive();
   liveTimer = setInterval(() => {
     tickCount++;
@@ -1149,6 +1207,14 @@ function kickoffTerminalRun() {
       appendLog(`<span class="term-dim">${ts()}</span> ${TERMINAL_LINES[lineIndex]}`);
       lineIndex++;
       progressPct = Math.min(99, progressPct + 2);
+    }
+    // Theatrical Access Granted moments → sync other windows
+    for (const m of ACCESS_MOMENTS) {
+      if (tickCount === m.tick && !firedAccess.has(m.hostId + m.tick)) {
+        firedAccess.add(m.hostId + m.tick);
+        const host = (window.HT && HT.HOSTS.find((h) => h.id === m.hostId)) || { id: m.hostId, name: m.hostId };
+        showAccessFlash(host.name, m.ok, true);
+      }
     }
     liveLine = buildLiveLine();
     renderTerminal();
@@ -1253,6 +1319,9 @@ function resetAll() {
   ghostText = "";
   ghostWrong = false;
   ghostPinnedAt = -1;
+  firedAccess.clear();
+  if (accessFlash) accessFlash.className = "access-flash";
+  if (statusBar) statusBar.classList.remove("access-ok", "access-fail");
   seedOpenFile();
   if (hintEl) hintEl.classList.remove("fade");
 }

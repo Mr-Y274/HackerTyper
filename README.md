@@ -1,10 +1,22 @@
 # HackerTyper
 
-A **fake** macOS “hacker IDE” toy — mash the keyboard and dramatic Python appears while a terminal pane pretends to run exploits.
+A **fake** multi-window macOS “hacker IDE” toy — mash the keyboard, watch Exploit-Flow “Access Granted” moments, and see the network map light up.
 
 Inspired by [hackertyper.net](https://hackertyper.net/). Pure joke / **Attrappe**. Nothing real hacks anything. No network calls. No credentials. No malware.
 
-> **Disclaimer:** This is a theatrical demo for impressing friends. It does **not** scan, sniff, SSH, exploit, or connect to anything. The “ShadowNet” script and terminal output are preloaded fiction.
+> **Disclaimer:** Theatrical demo for impressing friends. It does **not** scan, sniff, SSH, exploit, or connect to anything.
+
+## Windows
+
+| Window | What it fakes |
+|--------|----------------|
+| **IDE** | VS Code–style editor + terminal (idea “current”) |
+| **Exploit-Flow** | Left payload staging, right live attack log with Access Granted |
+| **Map + Terminal** | Network topology + terminal; nodes turn green/red on events |
+
+On launch you get a multi-select dialog. Later: **Dock right-click**, **Window** menu, or **⌘O** / “Open Windows…”.
+
+Cross-window sync: when Exploit-Flow (or the IDE chain) fires Access Granted/Denied, other open windows flash and update (map nodes, IDE banner/status).
 
 ## Requirements
 
@@ -21,39 +33,40 @@ chmod +x scripts/build.sh
 open dist/HackerTyper.app
 ```
 
-Or install the built app somewhere convenient:
+Or:
 
 ```bash
 ./scripts/build.sh ~/Desktop/HackerTyper.app
 open ~/Desktop/HackerTyper.app
 ```
 
-### Double-click
+### Gatekeeper
 
-After building, double-click `HackerTyper.app`. If macOS Gatekeeper complains (unsigned / ad-hoc signed):
-
-1. Right-click the app → **Open** → **Open**, or  
-2. `xattr -cr path/to/HackerTyper.app`
+Ad-hoc signed. If macOS blocks open: right-click → **Open** → **Open**, or `xattr -cr path/to/HackerTyper.app`.
 
 ## How to use
 
 | Action | Effect |
 |--------|--------|
-| Any keys | Types fake “movie hacker” Python into the editor (~1 char/key) |
+| Launch dialog | Pick IDE / Exploit-Flow / Map+Terminal (multi-select) |
+| Dock right-click | Open any window later |
+| Keys in IDE | Types fake movie-hacker Python (~1 char/key) |
 | **Tab** | Accepts gray ghost autocomplete when shown |
-| **Esc** | Resets editor + terminal |
-| First key | Starts the independent fake terminal “run” (spinner / progress) |
+| **Esc** | Resets the focused window’s theatrical state |
+| First IDE key | Starts independent fake terminal run |
 
-Typing only fills the editor. The bottom terminal animates on its own after the first keypress.
-
-## What’s inside
+## Layout
 
 ```
 HackerTyper/
-├── src/main.swift          # Native WKWebView window (Cocoa)
-├── Resources/index.html    # Fake VS Code UI + typer logic
+├── src/main.swift              # Multi-window Cocoa + WKWebView + event bus
+├── Resources/
+│   ├── index.html              # IDE
+│   ├── exploit-flow.html       # Exploit-Flow
+│   ├── map-terminal.html       # Map + Terminal
+│   └── shared.js               # Cross-window bridge
 ├── Info.plist
-├── scripts/build.sh        # Builds .app + ad-hoc codesign
+├── scripts/build.sh
 └── README.md
 ```
 

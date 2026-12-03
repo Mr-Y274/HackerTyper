@@ -16,7 +16,8 @@ swiftc -O -parse-as-library \
   -o "$OUT/Contents/MacOS/HackerTyper"
 
 cp "$ROOT/Info.plist" "$OUT/Contents/Info.plist"
-cp "$ROOT/Resources/index.html" "$OUT/Contents/Resources/index.html"
+cp "$ROOT/Resources/"*.html "$OUT/Contents/Resources/"
+cp "$ROOT/Resources/"*.js "$OUT/Contents/Resources/" 2>/dev/null || true
 if [[ -f "$ROOT/Resources/AppIcon.icns" ]]; then
   cp "$ROOT/Resources/AppIcon.icns" "$OUT/Contents/Resources/AppIcon.icns"
 fi
