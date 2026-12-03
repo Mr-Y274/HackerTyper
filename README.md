@@ -12,7 +12,7 @@ Inspired by [hackertyper.net](https://hackertyper.net/). Pure joke / **Attrappe*
 |--------|----------------|
 | **IDE** | VS Code–style editor + terminal (idea “current”) |
 | **Exploit-Flow** | Left payload staging, right live attack log with Access Granted |
-| **Map + Terminal** | Growing network topology + terminal; cracks cascade and new nodes keep appearing |
+| **Map + Terminal** | Left→right scrolling path with parallel tracks + terminal; infinite hops, older nodes scroll off |
 
 On launch you get a multi-select dialog. Later: **Dock right-click**, **Window** menu, or **⌘O** / “Open Windows…”.
 
