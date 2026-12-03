@@ -84,14 +84,8 @@
     z-index: 2;
   }
   .term-pane {
-    display: grid; grid-template-rows: 32px 1fr auto; background: #0f131a; min-height: 0;
+    display: grid; grid-template-rows: 32px 1fr; background: #0f131a; min-height: 0;
   }
-  textarea.term-input {
-    width: 100%; border: 0; border-top: 1px solid var(--border); resize: none; outline: none;
-    background: #0c1016; color: #c9d2e0; padding: 8px 14px;
-    font-family: var(--font); font-size: 12px; line-height: 1.45; min-height: 38px; max-height: 64px;
-  }
-  textarea.term-input::placeholder { color: var(--dim); }
   .bleed {
     fill: none; stroke: #3a4558; stroke-width: 2; stroke-dasharray: 6 8;
     stroke-linecap: round; opacity: 0.85;
@@ -139,9 +133,8 @@
     </svg>
   </div>
   <div class="term-pane">
-    <div class="term-h"><span>Terminal</span><span id="term-status">idle</span></div>
+    <div class="term-h"><span>Terminal</span><span>path sync</span></div>
     <div class="term" id="term"></div>
-    <textarea class="term-input" id="term-input" spellcheck="false" autocomplete="off" placeholder="type in Terminal to start…" rows="2"></textarea>
   </div>
 </div>
 
@@ -156,9 +149,6 @@ const nodesG = document.getElementById("nodes");
 const trailGlow = document.getElementById("trailGlow");
 const trailCore = document.getElementById("trailCore");
 const bleedsG = document.getElementById("bleeds");
-const termInputEl = document.getElementById("term-input");
-const termStatusEl = document.getElementById("term-status");
-let sessionStarted = false;
 let autopilotTimer = null;
 
 const VIEW_W = 1100;
@@ -489,14 +479,13 @@ function startAutopilot() {
   if (autopilotTimer) return;
   const FEED = [
     `<span class="info">[scan]</span> probing frontier hop`,
-    `<span class="dim">[sniff]</span> ${LOOKAHEAD}-hop lookahead still visible`,
-    `<span class="warn">[hold]</span> next segment locked until GRANT`,
+    `<span class="dim">[sniff]</span> lookahead mesh still visible`,
     `<span class="info">[mesh]</span> cross-links overlapping lanes`,
+    `<span class="ok">[ok]</span> route costume refreshed`,
     `<span class="dim">[sync]</span> Access stream live…`,
   ];
   let tick = 0;
   autopilotTimer = setInterval(() => {
-    if (!sessionStarted) return;
     tick++;
     term(FEED[tick % FEED.length]);
     if (!frontierId || !waitingForGrant) return;
@@ -507,30 +496,10 @@ function startAutopilot() {
   }, 2200);
 }
 
-function armSession(fromLocalTerminal) {
-  if (sessionStarted) return;
-  sessionStarted = true;
-  if (termStatusEl) termStatusEl.textContent = "live";
-  if (termInputEl) termInputEl.placeholder = "";
-  if (fromLocalTerminal && window.HT) HT.broadcastSessionStarted();
-  // unlock next-hop reveal + motion only after arm
-  if (trailIds.length && !frontierId) revealNextSegment();
-  else if (frontierId) ensureLookaheadFrom(hop);
-  paintTrail();
-  startAutopilot();
-  term(`<span class="ok">[start]</span> terminal armed · path live`);
-}
-
-function applyAccessGuarded(evt) {
-  if (!sessionStarted) return;
-  applyAccess(evt);
-}
-
 window.__htOnEvent = function (evt) {
   if (!evt) return;
-  if (evt.type === "sessionStarted") armSession(false);
-  else if (evt.type === "accessGranted") applyAccessGuarded(evt);
-  else if (evt.type === "status" && sessionStarted) term(`<span class="info">[status]</span> ${evt.text || ""}`);
+  if (evt.type === "accessGranted") applyAccess(evt);
+  else if (evt.type === "status") term(`<span class="info">[status]</span> ${evt.text || ""}`);
 };
 
 function seedPath() {
@@ -552,14 +521,29 @@ function seedPath() {
     trailIds.push(n.id); prev = n;
   });
   plannedHop = hop;
-  // Idle: show granted trail bleeding off edges, but do NOT reveal/autopilot yet
   paintTrail();
-  cameraX = Math.max(0, (prev ? prev.x : 0) - VIEW_W * 0.22);
-  targetCameraX = cameraX;
+  revealNextSegment();
+  cameraX = targetCameraX;
   updateBadge();
 }
+
+function hardReset() {
+  if (autopilotTimer) { clearInterval(autopilotTimer); autopilotTimer = null; }
+  nodes.clear(); links.length = 0; trailIds = []; hop = 0;
+  cameraX = 0; targetCameraX = 0; frontierId = null; activeLane = 2;
+  waitingForGrant = true; plannedHop = -1;
+  linksG.innerHTML = ""; nodesG.innerHTML = "";
+  if (bleedsG) bleedsG.innerHTML = "";
+  trailGlow.setAttribute("d", ""); trailCore.setAttribute("d", "");
+  termEl.innerHTML = ""; lineCount = 0;
+  seedPath();
+  startAutopilot();
+  term(`<span class="dim">path reset</span>`);
+}
+
 seedPath();
-term(`<span class="dim">idle · type in Terminal to start · L→R · edge-bleed paths · attrappe</span>`);
+startAutopilot();
+term(`<span class="dim">map online</span>`);
 
 let frames = 0;
 (function raf() {
@@ -570,36 +554,11 @@ let frames = 0;
   requestAnimationFrame(raf);
 })();
 
-if (termInputEl) {
-  termInputEl.addEventListener("input", () => {
-    if (termInputEl.value.length > 0) armSession(true);
-  });
-}
-
 document.addEventListener("keydown", (e) => {
-  if (e.target === termInputEl) {
-    if (e.key === "Escape") { e.preventDefault(); hardReset(); }
-    return;
-  }
   if (e.key !== "Escape") return;
   e.preventDefault();
   hardReset();
 });
-
-function hardReset() {
-  if (autopilotTimer) { clearInterval(autopilotTimer); autopilotTimer = null; }
-  sessionStarted = false;
-  if (termStatusEl) termStatusEl.textContent = "idle";
-  if (termInputEl) { termInputEl.value = ""; termInputEl.placeholder = "type in Terminal to start…"; }
-  nodes.clear(); links.length = 0; trailIds = []; hop = 0;
-  cameraX = 0; targetCameraX = 0; frontierId = null; activeLane = 2;
-  waitingForGrant = true; plannedHop = -1;
-  linksG.innerHTML = ""; nodesG.innerHTML = "";
-  if (bleedsG) bleedsG.innerHTML = "";
-  trailGlow.setAttribute("d", ""); trailCore.setAttribute("d", "");
-  termEl.innerHTML = ""; lineCount = 0; seedPath();
-  term(`<span class="dim">reset · idle · type in Terminal to start</span>`);
-}
 </script>
 </body>
 </html>
