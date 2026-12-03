@@ -30,36 +30,49 @@
   }
   svg.map { width: 100%; height: 100%; display: block; }
   .lane {
-    stroke: rgba(74, 85, 104, 0.35); stroke-width: 1; stroke-dasharray: 2 10; fill: none;
+    stroke: rgba(74, 85, 104, 0.28); stroke-width: 1; stroke-dasharray: 2 12; fill: none;
+  }
+  .trail-glow {
+    fill: none; stroke: rgba(61,214,140,0.28); stroke-width: 18; stroke-linecap: round; stroke-linejoin: round;
+  }
+  .trail-core {
+    fill: none; stroke: #3dd68c; stroke-width: 5; stroke-linecap: round; stroke-linejoin: round;
+    filter: drop-shadow(0 0 6px rgba(61,214,140,0.85));
   }
   .link {
-    stroke: #3a4558; stroke-width: 2; fill: none;
+    stroke: #3a4558; stroke-width: 2.5; fill: none;
     stroke-linecap: round; stroke-linejoin: round;
   }
-  .link.flow { stroke-dasharray: 6 8; animation: dash 1.6s linear infinite; }
-  .link.hot { stroke: var(--cyan); stroke-opacity: 0.95; }
-  .link.ok { stroke: rgba(61,214,140,0.55); }
-  .link.fail { stroke: rgba(255,95,87,0.45); }
-  .link.branch { stroke-width: 1.5; stroke: #4a5568; }
+  .link.pending { stroke: #5a6578; stroke-dasharray: 7 8; animation: dash 1.4s linear infinite; }
+  .link.ok { stroke: rgba(61,214,140,0.0); } /* granted path drawn by trail */
+  .link.fail {
+    stroke: #ff5f57; stroke-width: 3.5;
+    filter: drop-shadow(0 0 6px rgba(255,95,87,0.7));
+  }
+  .link.divert {
+    stroke: #f5a524; stroke-width: 2.5; stroke-dasharray: 5 7;
+    animation: dash 1.1s linear infinite;
+  }
   @keyframes dash { to { stroke-dashoffset: -56; } }
   .node-g circle.core {
-    fill: var(--node); stroke: #4a5568; stroke-width: 2;
-    transition: fill 0.35s ease, stroke 0.35s ease, filter 0.35s ease;
+    fill: var(--node); stroke: #4a5568; stroke-width: 2.5;
+    transition: fill 0.3s ease, stroke 0.3s ease, filter 0.3s ease;
   }
   .node-g.pending circle.core { stroke: var(--amber); }
   .node-g.active circle.core {
-    stroke: var(--cyan); filter: drop-shadow(0 0 10px rgba(94,200,240,0.55));
+    stroke: var(--cyan); stroke-width: 3;
+    filter: drop-shadow(0 0 12px rgba(94,200,240,0.65));
   }
   .node-g.ok circle.core {
-    fill: rgba(61,214,140,0.22); stroke: var(--green);
-    filter: drop-shadow(0 0 8px rgba(61,214,140,0.55));
+    fill: rgba(61,214,140,0.28); stroke: var(--green); stroke-width: 3;
+    filter: drop-shadow(0 0 10px rgba(61,214,140,0.7));
   }
   .node-g.fail circle.core {
-    fill: rgba(255,95,87,0.18); stroke: var(--red);
-    filter: drop-shadow(0 0 8px rgba(255,95,87,0.45));
+    fill: rgba(255,95,87,0.22); stroke: var(--red); stroke-width: 3;
+    filter: drop-shadow(0 0 10px rgba(255,95,87,0.65));
   }
-  .node-g text { fill: var(--text); font-family: var(--ui); font-size: 10px; font-weight: 600; }
-  .node-g text.sub { fill: var(--dim); font-size: 8px; font-weight: 400; }
+  .node-g text { fill: var(--text); font-family: var(--ui); font-size: 11px; font-weight: 700; }
+  .node-g text.sub { fill: var(--dim); font-size: 9px; font-weight: 400; }
   .badge {
     position: absolute; left: 16px; top: 12px; font-size: 11px; color: var(--dim);
     background: rgba(0,0,0,0.45); border: 1px solid var(--border); border-radius: 6px; padding: 6px 10px;
@@ -95,24 +108,26 @@
   <div class="map-wrap">
     <div class="badge" id="badge">path · hop 0</div>
     <div class="banner" id="banner"></div>
-    <svg class="map" id="svg" viewBox="0 0 1100 560" preserveAspectRatio="xMidYMid slice">
+    <svg class="map" id="svg" viewBox="0 0 1100 560" preserveAspectRatio="none">
       <defs>
         <linearGradient id="fadeL" x1="0" y1="0" x2="1" y2="0">
-          <stop offset="0%" stop-color="#0e1219" stop-opacity="0.95"/>
+          <stop offset="0%" stop-color="#0e1219" stop-opacity="0.92"/>
           <stop offset="100%" stop-color="#0e1219" stop-opacity="0"/>
         </linearGradient>
         <linearGradient id="fadeR" x1="1" y1="0" x2="0" y2="0">
-          <stop offset="0%" stop-color="#0e1219" stop-opacity="0.75"/>
+          <stop offset="0%" stop-color="#0e1219" stop-opacity="0.7"/>
           <stop offset="100%" stop-color="#0e1219" stop-opacity="0"/>
         </linearGradient>
       </defs>
       <g id="world">
         <g id="lanes"></g>
+        <path id="trailGlow" class="trail-glow" d=""/>
+        <path id="trailCore" class="trail-core" d=""/>
         <g id="links"></g>
         <g id="nodes"></g>
       </g>
-      <rect x="0" y="0" width="90" height="560" fill="url(#fadeL)" pointer-events="none"/>
-      <rect x="1010" y="0" width="90" height="560" fill="url(#fadeR)" pointer-events="none"/>
+      <rect x="0" y="0" width="70" height="560" fill="url(#fadeL)" pointer-events="none"/>
+      <rect x="1030" y="0" width="70" height="560" fill="url(#fadeR)" pointer-events="none"/>
     </svg>
   </div>
   <div class="term-pane">
@@ -129,17 +144,19 @@ const worldG = document.getElementById("world");
 const lanesG = document.getElementById("lanes");
 const linksG = document.getElementById("links");
 const nodesG = document.getElementById("nodes");
+const trailGlow = document.getElementById("trailGlow");
+const trailCore = document.getElementById("trailCore");
 
 const VIEW_W = 1100;
 const VIEW_H = 560;
-const COL_GAP = 150;
-const LEFT_PAD = 120;
-const TRACK = {
-  upper: 120,
-  main: 280,
-  lower: 440,
-};
-const TRACK_KEYS = ["upper", "main", "lower"];
+const COL_GAP = 190;
+const LEFT_PAD = 100;
+const LANE_COUNT = 5;
+/** 5 lanes spanning full height with padding */
+const LANES = Array.from({ length: LANE_COUNT }, (_, i) => {
+  const pad = 48;
+  return pad + (i * (VIEW_H - pad * 2)) / (LANE_COUNT - 1);
+});
 const NAME_POOL = [
   "gw", "edge", "vpn", "proxy", "web", "api", "auth", "db", "cache", "queue",
   "ci", "git", "mail", "dns", "ldap", "nas", "backup", "k8s", "worker", "iot",
@@ -150,14 +167,17 @@ const NAME_POOL = [
 const nodes = new Map();
 /** @type {Array<any>} */
 const links = [];
-/** last node id on each track */
-const tip = { upper: null, main: null, lower: null };
+/** ordered granted route for green trail */
+/** @type {string[]} */
+let trailIds = [];
 let hop = 0;
 let cameraX = 0;
 let targetCameraX = 0;
 let lineCount = 0;
-let activeId = null;
-let branchOpen = { upper: false, lower: false };
+let frontierId = null;
+/** lane index 0..4 of current snake */
+let activeLane = 2;
+let waitingForGrant = true;
 
 function term(html) {
   termEl.innerHTML += html + "\n";
@@ -169,36 +189,46 @@ function term(html) {
 }
 
 function updateBadge() {
-  const cracked = [...nodes.values()].filter((n) => n.status === "ok").length;
-  badgeEl.textContent = `path · hop ${hop} · live ${nodes.size} · cracked ${cracked} · L→R scroll`;
+  const cracked = trailIds.length;
+  badgeEl.textContent = `path · hop ${hop} · trail ${cracked} · live ${nodes.size} · wait GRANT`;
 }
 
 function drawLanes() {
   lanesG.innerHTML = "";
-  TRACK_KEYS.forEach((key) => {
-    const y = TRACK[key];
+  LANES.forEach((y) => {
     const line = document.createElementNS("http://www.w3.org/2000/svg", "line");
     line.classList.add("lane");
-    line.setAttribute("x1", -2000);
+    line.setAttribute("x1", -4000);
     line.setAttribute("y1", y);
-    line.setAttribute("x2", 20000);
+    line.setAttribute("x2", 40000);
     line.setAttribute("y2", y);
     lanesG.appendChild(line);
   });
 }
 
-function inventMeta(track) {
+function inventMeta(lane) {
   const base = NAME_POOL[hop % NAME_POOL.length];
-  const id = `${track}_${hop}_${Math.floor(Math.random() * 900 + 100)}`;
-  const name = `${base}-${track.slice(0, 1)}${hop % 10}.lab`;
-  const ip = `10.${1 + (hop % 6)}.${(hop * 5) % 220}.${10 + (hop % 80)}`;
+  const id = `L${lane}_h${hop}_${Math.floor(Math.random() * 900 + 100)}`;
+  const name = `${base}-L${lane}h${hop % 10}.lab`;
+  const ip = `10.${1 + (lane % 6)}.${(hop * 5) % 220}.${10 + (hop % 80)}`;
   return { id, name, ip };
+}
+
+function catalogMeta(lane) {
+  const catalog = (HT.HOSTS || [])[hop % Math.max(1, (HT.HOSTS || []).length)];
+  if (!catalog) return inventMeta(lane);
+  return {
+    id: `${catalog.id}_L${lane}_h${hop}`,
+    name: catalog.name,
+    ip: catalog.ip,
+    syncId: catalog.id,
+  };
 }
 
 function setStatusClass(el, status) {
   el.classList.remove("pending", "ok", "fail", "active");
   el.classList.add(status);
-  if (activeId && el.dataset.id === activeId && status === "pending") {
+  if (frontierId && el.dataset.id === frontierId && status === "pending") {
     el.classList.add("active");
   }
 }
@@ -209,57 +239,84 @@ function makeNodeEl(n) {
   g.id = "node-" + n.id;
   g.dataset.id = n.id;
   g.setAttribute("transform", `translate(${n.x},${n.y})`);
-  const r = n.track === "main" ? 20 : 15;
+  const r = n.onRoute ? 22 : 17;
   g.innerHTML = `
     <circle class="core" r="${r}" />
     <text text-anchor="middle" y="4">${n.label}</text>
-    <text class="sub" text-anchor="middle" y="${r + 12}">${n.ip}</text>
+    <text class="sub" text-anchor="middle" y="${r + 13}">${n.ip}</text>
   `;
   nodesG.appendChild(g);
   return g;
 }
 
+function linkPath(a, b) {
+  const midX = (a.x + b.x) / 2;
+  if (Math.abs(a.y - b.y) < 1) return `M ${a.x} ${a.y} L ${b.x} ${b.y}`;
+  return `M ${a.x} ${a.y} C ${midX} ${a.y}, ${midX} ${b.y}, ${b.x} ${b.y}`;
+}
+
 function addLink(aId, bId, kind) {
   const a = nodes.get(aId);
   const b = nodes.get(bId);
-  if (!a || !b) return;
+  if (!a || !b) return null;
   const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
-  path.classList.add("link", "flow");
-  if (kind === "branch") path.classList.add("branch");
-  const midX = (a.x + b.x) / 2;
-  let d;
-  if (a.y === b.y) {
-    d = `M ${a.x} ${a.y} L ${b.x} ${b.y}`;
-  } else {
-    // smooth branch connector
-    d = `M ${a.x} ${a.y} C ${midX} ${a.y}, ${midX} ${b.y}, ${b.x} ${b.y}`;
-  }
-  path.setAttribute("d", d);
+  path.classList.add("link", kind || "pending");
+  path.setAttribute("d", linkPath(a, b));
   linksG.appendChild(path);
-  links.push({ a: aId, b: bId, el: path, x: Math.max(a.x, b.x) });
+  const rec = { a: aId, b: bId, el: path, x: Math.max(a.x, b.x), kind: kind || "pending" };
+  links.push(rec);
+  return rec;
 }
 
-function addNode(track, meta, status) {
+function setLinkKind(aId, bId, kind) {
+  links.forEach((l) => {
+    if ((l.a === aId && l.b === bId) || (l.a === bId && l.b === aId)) {
+      l.kind = kind;
+      l.el.classList.remove("pending", "ok", "fail", "divert");
+      l.el.classList.add(kind);
+    }
+  });
+}
+
+function addNode(lane, meta, status, onRoute) {
   const x = LEFT_PAD + hop * COL_GAP;
-  const y = TRACK[track];
+  const y = LANES[lane];
   const n = {
     id: meta.id,
     name: meta.name,
-    label: meta.name.split(".")[0].slice(0, 9),
+    label: meta.name.split(".")[0].slice(0, 10),
     ip: meta.ip,
-    track,
+    lane,
     hop,
     x,
     y,
     status: status || "pending",
+    onRoute: !!onRoute,
+    syncId: meta.syncId || null,
   };
   nodes.set(n.id, n);
   makeNodeEl(n);
-  const prev = tip[track];
-  if (prev) addLink(prev, n.id, "path");
-  tip[track] = n.id;
   updateBadge();
   return n;
+}
+
+function paintTrail() {
+  const pts = trailIds.map((id) => nodes.get(id)).filter(Boolean);
+  if (pts.length < 2) {
+    trailGlow.setAttribute("d", "");
+    trailCore.setAttribute("d", "");
+    return;
+  }
+  let d = `M ${pts[0].x} ${pts[0].y}`;
+  for (let i = 1; i < pts.length; i++) {
+    const a = pts[i - 1];
+    const b = pts[i];
+    const midX = (a.x + b.x) / 2;
+    if (Math.abs(a.y - b.y) < 1) d += ` L ${b.x} ${b.y}`;
+    else d += ` C ${midX} ${a.y}, ${midX} ${b.y}, ${b.x} ${b.y}`;
+  }
+  trailGlow.setAttribute("d", d);
+  trailCore.setAttribute("d", d);
 }
 
 function setNodeStatus(id, ok) {
@@ -268,29 +325,24 @@ function setNodeStatus(id, ok) {
   n.status = ok ? "ok" : "fail";
   const el = document.getElementById("node-" + id);
   if (el) setStatusClass(el, n.status);
-  links.forEach((l) => {
-    if (l.a === id || l.b === id) {
-      l.el.classList.add("hot");
-      l.el.classList.add(ok ? "ok" : "fail");
-    }
-  });
   updateBadge();
 }
 
-function setActive(id) {
-  if (activeId) {
-    const prev = document.getElementById("node-" + activeId);
+function setFrontier(id) {
+  if (frontierId) {
+    const prev = document.getElementById("node-" + frontierId);
     if (prev) {
-      const n = nodes.get(activeId);
+      const n = nodes.get(frontierId);
       setStatusClass(prev, n ? n.status : "pending");
     }
   }
-  activeId = id;
+  frontierId = id;
   const el = document.getElementById("node-" + id);
   if (el) {
     const n = nodes.get(id);
     if (n && n.status === "pending") el.classList.add("active");
   }
+  waitingForGrant = true;
 }
 
 function flashBanner(ok, host) {
@@ -299,113 +351,148 @@ function flashBanner(ok, host) {
   setTimeout(() => { bannerEl.className = "banner"; }, 1100);
 }
 
+function followCamera(n) {
+  if (!n) return;
+  targetCameraX = Math.max(0, n.x - VIEW_W * 0.35);
+}
+
 function cullBehindCamera() {
-  const cutoff = cameraX - 180;
+  const cutoff = cameraX - 220;
   for (const [id, n] of [...nodes.entries()]) {
     if (n.x >= cutoff) continue;
     const el = document.getElementById("node-" + id);
     if (el) el.remove();
     nodes.delete(id);
-    if (tip[n.track] === id) tip[n.track] = null;
-    if (activeId === id) activeId = null;
+    if (frontierId === id) frontierId = null;
   }
+  trailIds = trailIds.filter((id) => nodes.has(id));
   for (let i = links.length - 1; i >= 0; i--) {
     const l = links[i];
     if (l.x >= cutoff && nodes.has(l.a) && nodes.has(l.b)) continue;
     l.el.remove();
     links.splice(i, 1);
   }
+  paintTrail();
   updateBadge();
 }
 
-function advancePath() {
-  hop += 1;
-  // Always advance main track
-  const mainMeta = inventMeta("main");
-  // Prefer catalog hosts early on for cross-window sync familiarity
-  const catalog = (HT.HOSTS || [])[(hop - 1) % Math.max(1, (HT.HOSTS || []).length)];
-  if (catalog && hop <= (HT.HOSTS || []).length + 2) {
-    mainMeta.id = catalog.id + "_h" + hop;
-    mainMeta.name = catalog.name;
-    mainMeta.ip = catalog.ip;
-    mainMeta.syncId = catalog.id;
-  }
-  const main = addNode("main", mainMeta, "pending");
-  main.syncId = mainMeta.syncId || null;
+/** Reveal the NEXT segment only — called after ACCESS GRANTED */
+function revealNextSegment() {
+  const lastGranted = trailIds.length ? nodes.get(trailIds[trailIds.length - 1]) : null;
+  if (!lastGranted) return null;
 
-  // Open / continue / close side branches sparsely so path stays readable
-  TRACK_KEYS.filter((t) => t !== "main").forEach((track) => {
-    const open = branchOpen[track];
-    const roll = Math.random();
-    if (!open && roll < 0.38) {
-      branchOpen[track] = true;
-      const side = addNode(track, inventMeta(track), "pending");
-      // branch out from previous/current main
-      const from = tip.main === main.id
-        ? [...nodes.values()].filter((n) => n.track === "main" && n.hop === hop - 1)[0]
-        : nodes.get(tip.main);
-      if (from) addLink(from.id, side.id, "branch");
-      term(`<span class="info">[branch]</span> ${track} · ${side.name}`);
-    } else if (open && roll < 0.72) {
-      const side = addNode(track, inventMeta(track), "pending");
-      // occasional rejoin toward main
-      if (roll > 0.55) addLink(side.id, main.id, "branch");
-    } else if (open) {
-      const prevSide = [...nodes.values()]
-        .filter((n) => n.track === track)
-        .sort((a, b) => b.hop - a.hop)[0];
-      if (prevSide) addLink(prevSide.id, main.id, "branch");
-      branchOpen[track] = false;
-      tip[track] = null;
+  hop = lastGranted.hop + 1;
+
+  // Snake: usually stay, sometimes step to adjacent lane (readable, fills height over time)
+  let nextLane = activeLane;
+  const snakeRoll = Math.random();
+  if (snakeRoll < 0.34 && activeLane > 0) nextLane = activeLane - 1;
+  else if (snakeRoll > 0.66 && activeLane < LANE_COUNT - 1) nextLane = activeLane + 1;
+  activeLane = nextLane;
+
+  const primaryMeta = catalogMeta(activeLane);
+  const primary = addNode(activeLane, primaryMeta, "pending", true);
+  addLink(lastGranted.id, primary.id, "pending");
+
+  // One or two alternate branch options (siblings), not a spaghetti mesh
+  const alts = [];
+  const altCount = Math.random() > 0.45 ? 2 : 1;
+  const used = new Set([activeLane]);
+  for (let i = 0; i < altCount; i++) {
+    let lane = activeLane;
+    for (let tries = 0; tries < 8; tries++) {
+      const delta = Math.random() > 0.5 ? 1 : -1;
+      const cand = Math.max(0, Math.min(LANE_COUNT - 1, activeLane + delta * (1 + (tries % 2))));
+      if (!used.has(cand)) { lane = cand; break; }
     }
-  });
+    if (used.has(lane)) continue;
+    used.add(lane);
+    const side = addNode(lane, inventMeta(lane), "pending", false);
+    addLink(lastGranted.id, side.id, "pending");
+    alts.push(side);
+  }
 
-  setActive(main.id);
-  targetCameraX = Math.max(0, main.x - VIEW_W * 0.42);
-  return main;
+  setFrontier(primary.id);
+  followCamera(primary);
+  term(`<span class="info">[reveal]</span> next hop · ${primary.name} <span class="dim">(+${alts.length} alt)</span>`);
+  return primary;
 }
 
-function crackFrontier(ok, preferredId) {
-  let target = preferredId && nodes.get(preferredId) ? nodes.get(preferredId) : null;
-  if (!target) {
-    const pendingMain = [...nodes.values()]
-      .filter((n) => n.track === "main" && n.status === "pending")
-      .sort((a, b) => a.hop - b.hop);
-    target = pendingMain[0] || [...nodes.values()].find((n) => n.status === "pending");
-  }
-  if (!target) target = advancePath();
-  setNodeStatus(target.id, ok);
-  setActive(target.id);
-  // sometimes crack a parallel branch hop at same column
-  const side = [...nodes.values()].find(
-    (n) => n.hop === target.hop && n.track !== "main" && n.status === "pending"
+function grantFrontier(node, label) {
+  setNodeStatus(node.id, true);
+  const prevId = trailIds[trailIds.length - 1];
+  if (prevId) setLinkKind(prevId, node.id, "ok");
+  // Mark competing pending siblings at same hop as abandoned? keep them pending until diverted/denied later
+  trailIds.push(node.id);
+  activeLane = node.lane;
+  node.onRoute = true;
+  paintTrail();
+  flashBanner(true, label || node.name);
+  term(`<span class="ok">[GRANTED]</span> ${node.name} <span class="dim">${node.ip}</span> · green trail`);
+  // ONLY now reveal the next path segment
+  revealNextSegment();
+  if (window.HT && node.syncId) HT.broadcastAccessGranted(node.syncId, true);
+}
+
+function denyAndDivert(node, label) {
+  setNodeStatus(node.id, false);
+  const prevId = trailIds[trailIds.length - 1];
+  if (prevId) setLinkKind(prevId, node.id, "fail");
+  flashBanner(false, label || node.name);
+  term(`<span class="fail">[DENIED]</span> ${node.name} <span class="dim">${node.ip}</span> · route divert`);
+
+  // Prefer an alternate pending sibling from same parent hop
+  const siblings = [...nodes.values()].filter(
+    (n) => n.hop === node.hop && n.id !== node.id && n.status === "pending"
   );
-  if (side && Math.random() > 0.4) {
-    setTimeout(() => {
-      const sideOk = Math.random() > 0.25;
-      setNodeStatus(side.id, sideOk);
-      term(`<span class="${sideOk ? "ok" : "fail"}">[${sideOk ? "SIDE" : "BLOCK"}]</span> ${side.name} <span class="dim">${side.ip}</span>`);
-    }, 280);
+  let divert = siblings.sort((a, b) => Math.abs(a.lane - activeLane) - Math.abs(b.lane - activeLane))[0];
+
+  if (!divert && prevId) {
+    // Spawn a divert branch from last granted onto another lane at SAME hop (no forward reveal)
+    let lane = Math.max(0, Math.min(LANE_COUNT - 1, activeLane + (activeLane < 2 ? 1 : -1)));
+    if (lane === node.lane) lane = (lane + 2) % LANE_COUNT;
+    hop = node.hop;
+    divert = addNode(lane, inventMeta(lane), "pending", true);
+    const link = addLink(prevId, divert.id, "divert");
+    if (link) link.el.classList.add("divert");
+    term(`<span class="warn">[divert]</span> new route · ${divert.name}`);
   }
-  return target;
+
+  if (divert) {
+    activeLane = divert.lane;
+    divert.onRoute = true;
+    setFrontier(divert.id);
+    followCamera(divert);
+    if (prevId) setLinkKind(prevId, divert.id, "divert");
+    term(`<span class="warn">[reroute]</span> now probing ${divert.name}`);
+  } else {
+    waitingForGrant = true;
+  }
+  // Do NOT reveal next forward segment until ACCESS GRANTED
+  if (window.HT && node.syncId) HT.broadcastAccessGranted(node.syncId, false);
 }
 
 function applyAccess(evt) {
   const ok = !!evt.ok;
   const host = evt.host || evt.hostId || "?";
-  flashBanner(ok, host);
-  // Map event onto next frontier hop (readable path, not spaghetti remap)
-  let preferred = null;
+  let target = frontierId ? nodes.get(frontierId) : null;
+
+  // Prefer matching pending sync id if present
   for (const n of nodes.values()) {
-    if (n.syncId && (n.syncId === evt.hostId || n.name === host) && n.status === "pending") {
-      preferred = n.id;
+    if (n.status !== "pending") continue;
+    if (n.syncId && (n.syncId === evt.hostId || n.name === host)) {
+      target = n;
       break;
     }
   }
-  const target = crackFrontier(ok, preferred);
-  term(`<span class="${ok ? "ok" : "fail"}">[${ok ? "GRANTED" : "DENIED"}]</span> ${host} → ${target.name} <span class="dim">${evt.ip || target.ip}</span>`);
-  // Keep path moving after each event
-  advancePath();
+  if (!target) {
+    target = [...nodes.values()].find((n) => n.status === "pending");
+  }
+  if (!target) return;
+
+  setFrontier(target.id);
+  if (ok) grantFrontier(target, host);
+  else denyAndDivert(target, host);
 }
 
 window.__htOnEvent = function (evt) {
@@ -416,38 +503,42 @@ window.__htOnEvent = function (evt) {
 
 function seedPath() {
   drawLanes();
-  const seed = (HT.HOSTS || []).slice(0, 5);
-  seed.forEach((h, i) => {
+  trailIds = [];
+  hop = 0;
+  activeLane = 2;
+  // Seed a short granted trail that already snakes across lanes (fills height)
+  const seedLanes = [0, 1, 2, 3, 4];
+  let prev = null;
+  seedLanes.forEach((lane, i) => {
     hop = i;
-    const n = addNode("main", { id: h.id + "_h" + i, name: h.name, ip: h.ip }, i === 0 ? "ok" : "pending");
-    n.syncId = h.id;
+    activeLane = lane;
+    const catalog = (HT.HOSTS || [])[i % Math.max(1, (HT.HOSTS || []).length)];
+    const meta = catalog
+      ? { id: `${catalog.id}_L${lane}_h${i}`, name: catalog.name, ip: catalog.ip, syncId: catalog.id }
+      : inventMeta(lane);
+    const n = addNode(lane, meta, "ok", true);
+    if (prev) {
+      addLink(prev.id, n.id, "ok");
+    }
+    trailIds.push(n.id);
+    prev = n;
   });
-  // one early side branch for visual parallel tracks
-  hop = 2;
-  branchOpen.upper = true;
-  const side = addNode("upper", inventMeta("upper"), "pending");
-  const mainAt2 = [...nodes.values()].find((n) => n.track === "main" && n.hop === 2);
-  if (mainAt2) addLink(mainAt2.id, side.id, "branch");
-  hop = seed.length - 1;
-  const tipMain = [...nodes.values()].filter((n) => n.track === "main").sort((a, b) => b.hop - a.hop)[0];
-  if (tipMain) {
-    setActive(tipMain.id);
-    targetCameraX = Math.max(0, tipMain.x - VIEW_W * 0.42);
-    cameraX = targetCameraX;
-  }
+  paintTrail();
+  // Reveal first pending frontier (only this next segment)
+  revealNextSegment();
+  cameraX = targetCameraX;
   updateBadge();
 }
 
 seedPath();
-term(`<span class="dim">path map online · left→right · parallel tracks · infinite scroll · attrappe</span>`);
-term(`<span class="info">[topo]</span> readable spine armed · sync ready`);
+term(`<span class="dim">path map · green trail · deny=red divert · next only after GRANT · attrappe</span>`);
+term(`<span class="info">[topo]</span> waiting ACCESS GRANTED to reveal next hop`);
 
 const FEED = [
-  `<span class="info">[scan]</span> next hop along spine`,
-  `<span class="dim">[sniff]</span> parallel track whisper`,
-  `<span class="ok">[ok]</span> route costume refreshed`,
+  `<span class="info">[scan]</span> probing frontier hop`,
+  `<span class="dim">[sniff]</span> alt branch standing by`,
+  `<span class="warn">[hold]</span> next segment locked until GRANT`,
   `<span class="info">[dns]</span> *.astra.lab fog`,
-  `<span class="warn">[edge]</span> filtered hop · honeypot badge`,
   `<span class="dim">[sync]</span> waiting Access events…`,
 ];
 
@@ -455,20 +546,16 @@ let tick = 0;
 setInterval(() => {
   tick++;
   term(FEED[tick % FEED.length]);
-  // Keep generating forever; camera follows
-  const frontier = advancePath();
-  if (tick % 3 === 0) {
-    const ok = tick % 7 !== 0;
-    crackFrontier(ok, frontier.id);
-    term(`<span class="${ok ? "ok" : "fail"}">[${ok ? "AUTO" : "DENY"}]</span> ${frontier.name}`);
-    if (ok && window.HT) {
-      const sync = frontier.syncId || frontier.id;
-      HT.broadcastAccessGranted(String(sync).replace(/_h\d+$/, "") || frontier.id, true);
-    }
-  }
-}, 1800);
+  // Theatrical autopilot: attempt grant/deny on frontier — path only grows on GRANT
+  if (!frontierId || !waitingForGrant) return;
+  const frontier = nodes.get(frontierId);
+  if (!frontier || frontier.status !== "pending") return;
+  // ~70% grant so trail usually advances; occasional deny triggers red + divert
+  const ok = tick % 5 !== 0;
+  if (ok) grantFrontier(frontier, frontier.name);
+  else denyAndDivert(frontier, frontier.name);
+}, 2200);
 
-// Smooth camera scroll + cull older hops off the left
 let frames = 0;
 (function raf() {
   frames++;
@@ -483,18 +570,21 @@ document.addEventListener("keydown", (e) => {
   e.preventDefault();
   nodes.clear();
   links.length = 0;
-  tip.upper = tip.main = tip.lower = null;
-  branchOpen = { upper: false, lower: false };
+  trailIds = [];
   hop = 0;
   cameraX = 0;
   targetCameraX = 0;
-  activeId = null;
+  frontierId = null;
+  activeLane = 2;
+  waitingForGrant = true;
   linksG.innerHTML = "";
   nodesG.innerHTML = "";
+  trailGlow.setAttribute("d", "");
+  trailCore.setAttribute("d", "");
   termEl.innerHTML = "";
   lineCount = 0;
   seedPath();
-  term(`<span class="dim">path reset · hop ${hop} · scroll restarts</span>`);
+  term(`<span class="dim">path reset · wait GRANT for next hop</span>`);
 });
 </script>
 </body>
