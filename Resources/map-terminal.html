@@ -33,10 +33,13 @@
     stroke: rgba(74, 85, 104, 0.22); stroke-width: 1; stroke-dasharray: 2 14; fill: none;
   }
   .trail-glow {
-    fill: none; stroke: rgba(61,214,140,0.28); stroke-width: 18; stroke-linecap: round; stroke-linejoin: round;
+    /* butt caps: round caps were sticking out past the last granted node as a green stump */
+    fill: none; stroke: rgba(61,214,140,0.28); stroke-width: 18;
+    stroke-linecap: butt; stroke-linejoin: round;
   }
   .trail-core {
-    fill: none; stroke: #3dd68c; stroke-width: 5; stroke-linecap: round; stroke-linejoin: round;
+    fill: none; stroke: #3dd68c; stroke-width: 5;
+    stroke-linecap: butt; stroke-linejoin: round;
     filter: drop-shadow(0 0 6px rgba(61,214,140,0.85));
   }
   .link {
@@ -97,8 +100,6 @@
     fill: none; stroke: #3a4558; stroke-width: 2; stroke-dasharray: 6 8;
     stroke-linecap: round; opacity: 0.85;
   }
-  .bleed.ok { stroke: #3dd68c; stroke-width: 5; stroke-dasharray: none; opacity: 0.9;
-    filter: drop-shadow(0 0 6px rgba(61,214,140,0.75)); }
   .bleed.pending { stroke: #6a7588; }
 
   .term-h {
@@ -313,23 +314,25 @@ function paintTrail() {
   if (ids.length < 2) {
     trailGlow.setAttribute("d", "");
     trailCore.setAttribute("d", "");
-  } else {
-    // Green trail = granted route edges only (same curves as links). Stops at last granted node.
-    let d = "";
-    for (let i = 1; i < ids.length; i++) {
-      const a = nodes.get(ids[i - 1]);
-      const b = nodes.get(ids[i]);
-      if (!a || !b) continue;
-      d += trailSegment(a, b, !!d);
-    }
-    trailGlow.setAttribute("d", d);
-    trailCore.setAttribute("d", d);
+    return;
   }
-  // Forward edge bleed: dashed gray only (never green)
+  // Green trail = granted edge geometry only. Ends exactly on last granted node — no forward stub.
+  let d = "";
+  for (let i = 1; i < ids.length; i++) {
+    const a = nodes.get(ids[i - 1]);
+    const b = nodes.get(ids[i]);
+    if (!a || !b) continue;
+    d += trailSegment(a, b, !!d);
+  }
+  trailGlow.setAttribute("d", d);
+  trailCore.setAttribute("d", d);
+  // No green forward bleed ever. Optional gray stubs only from non-granted deepest nodes.
   const rightBleed = 480;
+  const lastGranted = nodes.get(ids[ids.length - 1]);
   const maxHop = Math.max(...[...nodes.values()].map((n) => n.hop), 0);
   nodesAtHop(maxHop).forEach((n) => {
     if (n.status === "ok") return;
+    if (lastGranted && n.id === lastGranted.id) return;
     const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
     path.classList.add("bleed", "pending");
     path.setAttribute("d", `M ${n.x} ${n.y} L ${n.x + rightBleed} ${n.y}`);
