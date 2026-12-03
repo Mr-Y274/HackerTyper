@@ -109,17 +109,17 @@
 </head>
 <body>
 <div class="shell">
-  <header class="titlebar"><strong>Network Map</strong> · vertical path · terminal feed · attrappe</header>
+  <header class="titlebar"><strong>Network Map</strong> · horizontal path · terminal feed · attrappe</header>
   <div class="map-wrap">
     <div class="badge" id="badge">path · hop 0</div>
     <div class="banner" id="banner"></div>
     <svg class="map" id="svg" viewBox="0 0 1100 560" preserveAspectRatio="none">
       <defs>
-        <linearGradient id="fadeT" x1="0" y1="0" x2="0" y2="1">
+        <linearGradient id="fadeL" x1="0" y1="0" x2="1" y2="0">
           <stop offset="0%" stop-color="#0e1219" stop-opacity="0.92"/>
           <stop offset="100%" stop-color="#0e1219" stop-opacity="0"/>
         </linearGradient>
-        <linearGradient id="fadeB" x1="0" y1="1" x2="0" y2="0">
+        <linearGradient id="fadeR" x1="1" y1="0" x2="0" y2="0">
           <stop offset="0%" stop-color="#0e1219" stop-opacity="0.75"/>
           <stop offset="100%" stop-color="#0e1219" stop-opacity="0"/>
         </linearGradient>
@@ -131,8 +131,8 @@
         <g id="links"></g>
         <g id="nodes"></g>
       </g>
-      <rect x="0" y="0" width="1100" height="56" fill="url(#fadeT)" pointer-events="none"/>
-      <rect x="0" y="504" width="1100" height="56" fill="url(#fadeB)" pointer-events="none"/>
+      <rect x="0" y="0" width="70" height="560" fill="url(#fadeL)" pointer-events="none"/>
+      <rect x="1030" y="0" width="70" height="560" fill="url(#fadeR)" pointer-events="none"/>
     </svg>
   </div>
   <div class="term-pane">
@@ -154,94 +154,74 @@ const trailCore = document.getElementById("trailCore");
 
 const VIEW_W = 1100;
 const VIEW_H = 560;
-const ROW_GAP = 118;
-const TOP_PAD = 70;
-const COL_COUNT = 6; // spread across full width
-/** horizontal columns spanning full width */
-const COLS = Array.from({ length: COL_COUNT }, (_, i) => {
-  const pad = 70;
-  return pad + (i * (VIEW_W - pad * 2)) / (COL_COUNT - 1);
+const COL_GAP = 168;
+const LEFT_PAD = 90;
+const LANE_COUNT = 6;
+const LANES = Array.from({ length: LANE_COUNT }, (_, i) => {
+  const pad = 48;
+  return pad + (i * (VIEW_H - pad * 2)) / (LANE_COUNT - 1);
 });
-const LOOKAHEAD = 4; // keep upcoming options visible for a long stretch
+const LOOKAHEAD = 4;
 const NAME_POOL = [
   "gw", "edge", "vpn", "proxy", "web", "api", "auth", "db", "cache", "queue",
   "ci", "git", "mail", "dns", "ldap", "nas", "backup", "k8s", "worker", "iot",
   "cam", "print", "hr", "pay", "pos", "lab", "dev", "qa", "stg", "cdn",
 ];
 
-/** @type {Map<string, any>} */
 const nodes = new Map();
-/** @type {Array<any>} */
 const links = [];
-/** @type {string[]} */
 let trailIds = [];
 let hop = 0;
-let cameraY = 0;
-let targetCameraY = 0;
+let cameraX = 0;
+let targetCameraX = 0;
 let lineCount = 0;
 let frontierId = null;
-/** column index 0..5 of current snake */
-let activeCol = 2;
+let activeLane = 2;
 let waitingForGrant = true;
-/** deepest planned ghost hop */
 let plannedHop = -1;
 
 function term(html) {
   termEl.innerHTML += html + "\n";
   termEl.scrollTop = termEl.scrollHeight;
   lineCount++;
-  if (lineCount > 220) {
-    termEl.innerHTML = termEl.innerHTML.split("\n").slice(-140).join("\n");
-  }
+  if (lineCount > 220) termEl.innerHTML = termEl.innerHTML.split("\n").slice(-140).join("\n");
 }
-
 function updateBadge() {
-  badgeEl.textContent = `path · hop ${hop} · trail ${trailIds.length} · ways ahead · T→B`;
+  badgeEl.textContent = `path · hop ${hop} · trail ${trailIds.length} · ways ahead · L→R`;
 }
-
 function drawLanes() {
   lanesG.innerHTML = "";
-  COLS.forEach((x) => {
+  LANES.forEach((y) => {
     const line = document.createElementNS("http://www.w3.org/2000/svg", "line");
     line.classList.add("lane");
-    line.setAttribute("x1", x);
-    line.setAttribute("y1", -4000);
-    line.setAttribute("x2", x);
-    line.setAttribute("y2", 40000);
+    line.setAttribute("x1", -4000);
+    line.setAttribute("y1", y);
+    line.setAttribute("x2", 40000);
+    line.setAttribute("y2", y);
     lanesG.appendChild(line);
   });
 }
-
-function inventMeta(col, atHop) {
+function inventMeta(lane, atHop) {
   const h = atHop == null ? hop : atHop;
-  const base = NAME_POOL[(h * 3 + col) % NAME_POOL.length];
-  const id = `C${col}_h${h}_${Math.floor(Math.random() * 900 + 100)}`;
-  const name = `${base}-C${col}h${h % 10}.lab`;
-  const ip = `10.${1 + (col % 6)}.${(h * 5) % 220}.${10 + (h % 80)}`;
-  return { id, name, ip };
-}
-
-function catalogMeta(col, atHop) {
-  const h = atHop == null ? hop : atHop;
-  const catalog = (HT.HOSTS || [])[h % Math.max(1, (HT.HOSTS || []).length)];
-  if (!catalog) return inventMeta(col, h);
+  const base = NAME_POOL[(h * 3 + lane) % NAME_POOL.length];
   return {
-    id: `${catalog.id}_C${col}_h${h}`,
-    name: catalog.name,
-    ip: catalog.ip,
-    syncId: catalog.id,
+    id: `L${lane}_h${h}_${Math.floor(Math.random() * 900 + 100)}`,
+    name: `${base}-L${lane}h${h % 10}.lab`,
+    ip: `10.${1 + (lane % 6)}.${(h * 5) % 220}.${10 + (h % 80)}`,
   };
 }
-
+function catalogMeta(lane, atHop) {
+  const h = atHop == null ? hop : atHop;
+  const catalog = (HT.HOSTS || [])[h % Math.max(1, (HT.HOSTS || []).length)];
+  if (!catalog) return inventMeta(lane, h);
+  return { id: `${catalog.id}_L${lane}_h${h}`, name: catalog.name, ip: catalog.ip, syncId: catalog.id };
+}
 function setStatusClass(el, status) {
   el.classList.remove("pending", "ok", "fail", "active", "ghost", "text-ghost");
   el.classList.add(status);
   if (status === "ghost") el.classList.add("text-ghost");
-  if (frontierId && el.dataset.id === frontierId && status === "pending") {
-    el.classList.add("active");
-  }
+  if (frontierId && el.dataset.id === frontierId && status === "pending") el.classList.add("active");
 }
-
 function makeNodeEl(n) {
   const g = document.createElementNS("http://www.w3.org/2000/svg", "g");
   const status = n.status || "pending";
@@ -251,36 +231,27 @@ function makeNodeEl(n) {
   g.dataset.id = n.id;
   g.setAttribute("transform", `translate(${n.x},${n.y})`);
   const r = n.onRoute || n.status === "pending" ? 20 : 15;
-  g.innerHTML = `
-    <circle class="core" r="${r}" />
-    <text text-anchor="middle" y="4">${n.label}</text>
-    <text class="sub" text-anchor="middle" y="${r + 12}">${n.ip}</text>
-  `;
+  g.innerHTML = `<circle class="core" r="${r}" /><text text-anchor="middle" y="4">${n.label}</text><text class="sub" text-anchor="middle" y="${r + 12}">${n.ip}</text>`;
   nodesG.appendChild(g);
   return g;
 }
-
 function linkPath(a, b) {
-  const midY = (a.y + b.y) / 2;
-  if (Math.abs(a.x - b.x) < 1) return `M ${a.x} ${a.y} L ${b.x} ${b.y}`;
-  return `M ${a.x} ${a.y} C ${a.x} ${midY}, ${b.x} ${midY}, ${b.x} ${b.y}`;
+  const midX = (a.x + b.x) / 2;
+  if (Math.abs(a.y - b.y) < 1) return `M ${a.x} ${a.y} L ${b.x} ${b.y}`;
+  return `M ${a.x} ${a.y} C ${midX} ${a.y}, ${midX} ${b.y}, ${b.x} ${b.y}`;
 }
-
 function addLink(aId, bId, kind) {
-  const a = nodes.get(aId);
-  const b = nodes.get(bId);
+  const a = nodes.get(aId), b = nodes.get(bId);
   if (!a || !b) return null;
-  // avoid duplicate edges
   if (links.some((l) => (l.a === aId && l.b === bId) || (l.a === bId && l.b === aId))) return null;
   const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
   path.classList.add("link", kind || "pending");
   path.setAttribute("d", linkPath(a, b));
   linksG.appendChild(path);
-  const rec = { a: aId, b: bId, el: path, y: Math.max(a.y, b.y), kind: kind || "pending" };
+  const rec = { a: aId, b: bId, el: path, x: Math.max(a.x, b.x), kind: kind || "pending" };
   links.push(rec);
   return rec;
 }
-
 function setLinkKind(aId, bId, kind) {
   links.forEach((l) => {
     if ((l.a === aId && l.b === bId) || (l.a === bId && l.b === aId)) {
@@ -290,91 +261,55 @@ function setLinkKind(aId, bId, kind) {
     }
   });
 }
-
-function addNode(col, meta, status, onRoute, atHop) {
+function addNode(lane, meta, status, onRoute, atHop) {
   const h = atHop == null ? hop : atHop;
-  const x = COLS[col];
-  const y = TOP_PAD + h * ROW_GAP;
   const n = {
-    id: meta.id,
-    name: meta.name,
-    label: meta.name.split(".")[0].slice(0, 10),
-    ip: meta.ip,
-    col,
-    hop: h,
-    x,
-    y,
-    status: status || "pending",
-    onRoute: !!onRoute,
-    syncId: meta.syncId || null,
+    id: meta.id, name: meta.name, label: meta.name.split(".")[0].slice(0, 10), ip: meta.ip,
+    lane, hop: h, x: LEFT_PAD + h * COL_GAP, y: LANES[lane],
+    status: status || "pending", onRoute: !!onRoute, syncId: meta.syncId || null,
   };
-  nodes.set(n.id, n);
-  makeNodeEl(n);
-  updateBadge();
-  return n;
+  nodes.set(n.id, n); makeNodeEl(n); updateBadge(); return n;
 }
-
 function paintTrail() {
   const pts = trailIds.map((id) => nodes.get(id)).filter(Boolean);
-  if (pts.length < 2) {
-    trailGlow.setAttribute("d", "");
-    trailCore.setAttribute("d", "");
-    return;
-  }
+  if (pts.length < 2) { trailGlow.setAttribute("d", ""); trailCore.setAttribute("d", ""); return; }
   let d = `M ${pts[0].x} ${pts[0].y}`;
   for (let i = 1; i < pts.length; i++) {
-    const a = pts[i - 1];
-    const b = pts[i];
-    const midY = (a.y + b.y) / 2;
-    if (Math.abs(a.x - b.x) < 1) d += ` L ${b.x} ${b.y}`;
-    else d += ` C ${a.x} ${midY}, ${b.x} ${midY}, ${b.x} ${b.y}`;
+    const a = pts[i - 1], b = pts[i], midX = (a.x + b.x) / 2;
+    d += Math.abs(a.y - b.y) < 1 ? ` L ${b.x} ${b.y}` : ` C ${midX} ${a.y}, ${midX} ${b.y}, ${b.x} ${b.y}`;
   }
-  trailGlow.setAttribute("d", d);
-  trailCore.setAttribute("d", d);
+  trailGlow.setAttribute("d", d); trailCore.setAttribute("d", d);
 }
-
 function setNodeStatus(id, ok) {
-  const n = nodes.get(id);
-  if (!n) return;
+  const n = nodes.get(id); if (!n) return;
   n.status = ok ? "ok" : "fail";
   const el = document.getElementById("node-" + id);
   if (el) setStatusClass(el, n.status);
   updateBadge();
 }
-
 function setFrontier(id) {
   if (frontierId) {
     const prev = document.getElementById("node-" + frontierId);
-    if (prev) {
-      const n = nodes.get(frontierId);
-      setStatusClass(prev, n ? n.status : "pending");
-    }
+    if (prev) { const n = nodes.get(frontierId); setStatusClass(prev, n ? n.status : "pending"); }
   }
   frontierId = id;
   const el = document.getElementById("node-" + id);
-  if (el) {
-    const n = nodes.get(id);
-    if (n && n.status === "pending") el.classList.add("active");
-  }
+  if (el) { const n = nodes.get(id); if (n && n.status === "pending") el.classList.add("active"); }
   waitingForGrant = true;
 }
-
 function flashBanner(ok, host) {
   bannerEl.className = `banner show ${ok ? "ok" : "fail"}`;
   bannerEl.textContent = ok ? `ACCESS GRANTED — ${host}` : `ACCESS DENIED — ${host}`;
   setTimeout(() => { bannerEl.className = "banner"; }, 1100);
 }
-
 function followCamera(n) {
   if (!n) return;
-  // Keep frontier near upper-third so a long stretch of upcoming options stays visible below
-  targetCameraY = Math.max(0, n.y - VIEW_H * 0.22);
+  targetCameraX = Math.max(0, n.x - VIEW_W * 0.22);
 }
-
 function cullBehindCamera() {
-  const cutoff = cameraY - 200;
+  const cutoff = cameraX - 220;
   for (const [id, n] of [...nodes.entries()]) {
-    if (n.y >= cutoff) continue;
+    if (n.x >= cutoff) continue;
     const el = document.getElementById("node-" + id);
     if (el) el.remove();
     nodes.delete(id);
@@ -383,137 +318,84 @@ function cullBehindCamera() {
   trailIds = trailIds.filter((id) => nodes.has(id));
   for (let i = links.length - 1; i >= 0; i--) {
     const l = links[i];
-    if (l.y >= cutoff && nodes.has(l.a) && nodes.has(l.b)) continue;
-    l.el.remove();
-    links.splice(i, 1);
+    if (l.x >= cutoff && nodes.has(l.a) && nodes.has(l.b)) continue;
+    l.el.remove(); links.splice(i, 1);
   }
-  paintTrail();
-  updateBadge();
+  paintTrail(); updateBadge();
 }
-
-function pickColsAround(center, count) {
-  const out = [];
-  const used = new Set();
-  // always include preferred center if possible
-  const c0 = Math.max(0, Math.min(COL_COUNT - 1, center));
-  out.push(c0);
-  used.add(c0);
+function pickLanesAround(center, count) {
+  const out = [], used = new Set();
+  const c0 = Math.max(0, Math.min(LANE_COUNT - 1, center));
+  out.push(c0); used.add(c0);
   const order = [];
-  for (let d = 1; d < COL_COUNT; d++) {
+  for (let d = 1; d < LANE_COUNT; d++) {
     if (c0 - d >= 0) order.push(c0 - d);
-    if (c0 + d < COL_COUNT) order.push(c0 + d);
+    if (c0 + d < LANE_COUNT) order.push(c0 + d);
   }
-  // shuffle lightly for variety
   for (let i = order.length - 1; i > 0; i--) {
-    if (Math.random() > 0.55) {
-      const j = Math.floor(Math.random() * (i + 1));
-      [order[i], order[j]] = [order[j], order[i]];
-    }
+    if (Math.random() > 0.55) { const j = Math.floor(Math.random() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; }
   }
   for (const c of order) {
     if (out.length >= count) break;
     if (used.has(c)) continue;
-    used.add(c);
-    out.push(c);
+    used.add(c); out.push(c);
   }
   return out.slice(0, count);
 }
-
-function nodesAtHop(h) {
-  return [...nodes.values()].filter((n) => n.hop === h);
-}
-
+function nodesAtHop(h) { return [...nodes.values()].filter((n) => n.hop === h); }
 function ensureLookaheadFrom(fromHop) {
-  // Keep LOOKAHEAD rows of ghost options visible below the frontier
-  const start = fromHop + 1;
-  const end = fromHop + LOOKAHEAD;
+  const start = fromHop + 1, end = fromHop + LOOKAHEAD;
   for (let h = start; h <= end; h++) {
     if (h <= plannedHop && nodesAtHop(h).length) continue;
-    const ways = 1 + Math.floor(Math.random() * 4); // 1..4
-    // bias spread so options fill left↔right over depth
-    const center = (activeCol + (h - fromHop) * (Math.random() > 0.5 ? 1 : -1) + COL_COUNT) % COL_COUNT;
-    const cols = pickColsAround(center, ways);
+    const ways = 1 + Math.floor(Math.random() * 4);
+    const center = (activeLane + (h - fromHop) * (Math.random() > 0.5 ? 1 : -1) + LANE_COUNT) % LANE_COUNT;
+    const lanes = pickLanesAround(center, ways);
     const created = [];
-    cols.forEach((col, idx) => {
-      const meta = idx === 0 ? catalogMeta(col, h) : inventMeta(col, h);
-      const n = addNode(col, meta, "ghost", false, h);
-      created.push(n);
+    lanes.forEach((lane, idx) => {
+      const meta = idx === 0 ? catalogMeta(lane, h) : inventMeta(lane, h);
+      created.push(addNode(lane, meta, "ghost", false, h));
     });
-    // Connect from previous row nodes (cross-links / overlaps)
     const prev = nodesAtHop(h - 1);
     created.forEach((n, i) => {
-      // primary downward link from nearest previous
-      const nearest = prev.slice().sort((a, b) => Math.abs(a.col - n.col) - Math.abs(b.col - n.col))[0];
+      const nearest = prev.slice().sort((a, b) => Math.abs(a.lane - n.lane) - Math.abs(b.lane - n.lane))[0];
       if (nearest) addLink(nearest.id, n.id, "pending");
-      // extra cross-links for overlaps
       prev.forEach((p) => {
         if (p === nearest) return;
-        if (Math.abs(p.col - n.col) <= 2 && Math.random() < 0.55) {
-          addLink(p.id, n.id, "cross");
-        }
+        if (Math.abs(p.lane - n.lane) <= 2 && Math.random() < 0.55) addLink(p.id, n.id, "cross");
       });
-      // occasional same-row cross weave
-      if (i > 0 && Math.random() < 0.4) {
-        addLink(created[i - 1].id, n.id, "cross");
-      }
+      if (i > 0 && Math.random() < 0.4) addLink(created[i - 1].id, n.id, "cross");
     });
     plannedHop = Math.max(plannedHop, h);
   }
 }
-
-/** Promote the next pending row into real choices after GRANT */
 function revealNextSegment() {
   const lastGranted = trailIds.length ? nodes.get(trailIds[trailIds.length - 1]) : null;
   if (!lastGranted) return null;
-
   hop = lastGranted.hop + 1;
-
-  // Ensure a deep lookahead already exists
   ensureLookaheadFrom(lastGranted.hop);
-
-  // Promote ghosts at this hop into pending choices (1–4 already planned)
   let row = nodesAtHop(hop);
-  if (!row.length) {
-    plannedHop = hop - 1;
-    ensureLookaheadFrom(lastGranted.hop);
-    row = nodesAtHop(hop);
-  }
-
-  // Choose active preferred candidate near activeCol
-  row.sort((a, b) => Math.abs(a.col - activeCol) - Math.abs(b.col - activeCol));
+  if (!row.length) { plannedHop = hop - 1; ensureLookaheadFrom(lastGranted.hop); row = nodesAtHop(hop); }
+  row.sort((a, b) => Math.abs(a.lane - activeLane) - Math.abs(b.lane - activeLane));
   row.forEach((n) => {
-    n.status = "pending";
-    n.onRoute = false;
+    n.status = "pending"; n.onRoute = false;
     const el = document.getElementById("node-" + n.id);
     if (el) setStatusClass(el, "pending");
-    // refresh pending style on inbound links from lastGranted if present
     setLinkKind(lastGranted.id, n.id, "pending");
   });
-
-  // Prefer / ensure a link from lastGranted to the primary candidate
   const primary = row[0];
   if (primary) {
     addLink(lastGranted.id, primary.id, "pending");
-    // more overlaps from lastGranted into siblings
-    row.slice(1).forEach((n) => {
-      if (Math.random() < 0.75) addLink(lastGranted.id, n.id, "pending");
-    });
-    primary.onRoute = true;
-    activeCol = primary.col;
-    setFrontier(primary.id);
-    followCamera(primary);
-    // extend lookahead further so a long stretch stays visible
-    ensureLookaheadFrom(hop);
+    row.slice(1).forEach((n) => { if (Math.random() < 0.75) addLink(lastGranted.id, n.id, "pending"); });
+    primary.onRoute = true; activeLane = primary.lane;
+    setFrontier(primary.id); followCamera(primary); ensureLookaheadFrom(hop);
     term(`<span class="info">[reveal]</span> ${row.length} way${row.length > 1 ? "s" : ""} · ${primary.name}`);
   }
   return primary;
 }
-
 function grantFrontier(node, label) {
   setNodeStatus(node.id, true);
   const prevId = trailIds[trailIds.length - 1];
   if (prevId) setLinkKind(prevId, node.id, "ok");
-  // Mark other pending siblings at this hop as soft-abandoned (stay visible briefly as ghost)
   nodesAtHop(node.hop).forEach((n) => {
     if (n.id === node.id) return;
     if (n.status === "pending") {
@@ -522,122 +404,85 @@ function grantFrontier(node, label) {
       if (el) setStatusClass(el, "ghost");
     }
   });
-  trailIds.push(node.id);
-  activeCol = node.col;
-  node.onRoute = true;
-  paintTrail();
-  flashBanner(true, label || node.name);
+  trailIds.push(node.id); activeLane = node.lane; node.onRoute = true;
+  paintTrail(); flashBanner(true, label || node.name);
   term(`<span class="ok">[GRANTED]</span> ${node.name} <span class="dim">${node.ip}</span> · green trail`);
   revealNextSegment();
   if (window.HT && node.syncId) HT.broadcastAccessGranted(node.syncId, true);
 }
-
 function denyAndDivert(node, label) {
   setNodeStatus(node.id, false);
   const prevId = trailIds[trailIds.length - 1];
   if (prevId) setLinkKind(prevId, node.id, "fail");
   flashBanner(false, label || node.name);
   term(`<span class="fail">[DENIED]</span> ${node.name} <span class="dim">${node.ip}</span> · divert`);
-
-  // Divert to another pending option at same hop (no forward reveal)
   const siblings = nodesAtHop(node.hop).filter((n) => n.id !== node.id && (n.status === "pending" || n.status === "ghost"));
-  let divert = siblings
-    .map((n) => {
-      if (n.status === "ghost") {
-        n.status = "pending";
-        const el = document.getElementById("node-" + n.id);
-        if (el) setStatusClass(el, "pending");
-      }
-      return n;
-    })
-    .sort((a, b) => Math.abs(a.col - activeCol) - Math.abs(b.col - activeCol))[0];
-
+  let divert = siblings.map((n) => {
+    if (n.status === "ghost") {
+      n.status = "pending";
+      const el = document.getElementById("node-" + n.id);
+      if (el) setStatusClass(el, "pending");
+    }
+    return n;
+  }).sort((a, b) => Math.abs(a.lane - activeLane) - Math.abs(b.lane - activeLane))[0];
   if (!divert && prevId) {
-    // Spawn a same-row divert across width
-    let col = Math.max(0, Math.min(COL_COUNT - 1, activeCol + (activeCol < 3 ? 1 : -1)));
-    if (col === node.col) col = (col + 2) % COL_COUNT;
+    let lane = Math.max(0, Math.min(LANE_COUNT - 1, activeLane + (activeLane < 3 ? 1 : -1)));
+    if (lane === node.lane) lane = (lane + 2) % LANE_COUNT;
     hop = node.hop;
-    divert = addNode(col, inventMeta(col, hop), "pending", true, hop);
+    divert = addNode(lane, inventMeta(lane, hop), "pending", true, hop);
     addLink(prevId, divert.id, "divert");
     term(`<span class="warn">[divert]</span> new route · ${divert.name}`);
   }
-
   if (divert) {
-    activeCol = divert.col;
-    divert.onRoute = true;
-    if (prevId) {
-      addLink(prevId, divert.id, "divert");
-      setLinkKind(prevId, divert.id, "divert");
-    }
-    setFrontier(divert.id);
-    followCamera(divert);
+    activeLane = divert.lane; divert.onRoute = true;
+    if (prevId) { addLink(prevId, divert.id, "divert"); setLinkKind(prevId, divert.id, "divert"); }
+    setFrontier(divert.id); followCamera(divert);
     term(`<span class="warn">[reroute]</span> probing ${divert.name}`);
   }
-  // Do NOT reveal next forward segment until ACCESS GRANTED
   if (window.HT && node.syncId) HT.broadcastAccessGranted(node.syncId, false);
 }
-
 function applyAccess(evt) {
   const ok = !!evt.ok;
   const host = evt.host || evt.hostId || "?";
   let target = frontierId ? nodes.get(frontierId) : null;
   for (const n of nodes.values()) {
     if (n.status !== "pending") continue;
-    if (n.syncId && (n.syncId === evt.hostId || n.name === host)) {
-      target = n;
-      break;
-    }
+    if (n.syncId && (n.syncId === evt.hostId || n.name === host)) { target = n; break; }
   }
   if (!target) target = [...nodes.values()].find((n) => n.status === "pending");
   if (!target) return;
   setFrontier(target.id);
-  if (ok) grantFrontier(target, host);
-  else denyAndDivert(target, host);
+  if (ok) grantFrontier(target, host); else denyAndDivert(target, host);
 }
-
 window.__htOnEvent = function (evt) {
   if (!evt) return;
   if (evt.type === "accessGranted") applyAccess(evt);
   else if (evt.type === "status") term(`<span class="info">[status]</span> ${evt.text || ""}`);
 };
-
 function seedPath() {
-  drawLanes();
-  trailIds = [];
-  plannedHop = -1;
-  hop = 0;
-  activeCol = 2;
-  // Seed a short granted trail snaking across columns (fills width)
-  const seedCols = [0, 2, 4, 5, 3];
+  drawLanes(); trailIds = []; plannedHop = -1; hop = 0; activeLane = 2;
+  const seedLanes = [0, 2, 4, 5, 3];
   let prev = null;
-  seedCols.forEach((col, i) => {
-    hop = i;
-    activeCol = col;
+  seedLanes.forEach((lane, i) => {
+    hop = i; activeLane = lane;
     const catalog = (HT.HOSTS || [])[i % Math.max(1, (HT.HOSTS || []).length)];
     const meta = catalog
-      ? { id: `${catalog.id}_C${col}_h${i}`, name: catalog.name, ip: catalog.ip, syncId: catalog.id }
-      : inventMeta(col, i);
-    const n = addNode(col, meta, "ok", true, i);
+      ? { id: `${catalog.id}_L${lane}_h${i}`, name: catalog.name, ip: catalog.ip, syncId: catalog.id }
+      : inventMeta(lane, i);
+    const n = addNode(lane, meta, "ok", true, i);
     if (prev) addLink(prev.id, n.id, "ok");
-    // a couple of decorative historical cross links
     if (prev && i > 1 && Math.random() > 0.4) {
       const older = nodesAtHop(i - 2)[0];
       if (older) addLink(older.id, n.id, "cross");
     }
-    trailIds.push(n.id);
-    prev = n;
+    trailIds.push(n.id); prev = n;
   });
-  plannedHop = hop;
-  paintTrail();
-  revealNextSegment();
-  cameraY = targetCameraY;
-  updateBadge();
+  plannedHop = hop; paintTrail(); revealNextSegment();
+  cameraX = targetCameraX; updateBadge();
 }
-
 seedPath();
-term(`<span class="dim">vertical map · T→B · full-width cols · cross-links · 1–4 ways · attrappe</span>`);
+term(`<span class="dim">horizontal map · L→R · full-height lanes · cross-links · 1–4 ways · attrappe</span>`);
 term(`<span class="info">[topo]</span> green trail · red divert · next only after GRANT`);
-
 const FEED = [
   `<span class="info">[scan]</span> probing frontier hop`,
   `<span class="dim">[sniff]</span> ${LOOKAHEAD}-hop lookahead still visible`,
@@ -645,7 +490,6 @@ const FEED = [
   `<span class="info">[mesh]</span> cross-links overlapping lanes`,
   `<span class="dim">[sync]</span> waiting Access events…`,
 ];
-
 let tick = 0;
 setInterval(() => {
   tick++;
@@ -654,40 +498,26 @@ setInterval(() => {
   const frontier = nodes.get(frontierId);
   if (!frontier || frontier.status !== "pending") return;
   const ok = tick % 5 !== 0;
-  if (ok) grantFrontier(frontier, frontier.name);
-  else denyAndDivert(frontier, frontier.name);
+  if (ok) grantFrontier(frontier, frontier.name); else denyAndDivert(frontier, frontier.name);
 }, 2200);
-
 let frames = 0;
 (function raf() {
   frames++;
-  cameraY += (targetCameraY - cameraY) * 0.08;
-  worldG.setAttribute("transform", `translate(0,${-cameraY})`);
+  cameraX += (targetCameraX - cameraX) * 0.08;
+  worldG.setAttribute("transform", `translate(${-cameraX},0)`);
   if (frames % 30 === 0) cullBehindCamera();
   requestAnimationFrame(raf);
 })();
-
 document.addEventListener("keydown", (e) => {
   if (e.key !== "Escape") return;
   e.preventDefault();
-  nodes.clear();
-  links.length = 0;
-  trailIds = [];
-  hop = 0;
-  cameraY = 0;
-  targetCameraY = 0;
-  frontierId = null;
-  activeCol = 2;
-  waitingForGrant = true;
-  plannedHop = -1;
-  linksG.innerHTML = "";
-  nodesG.innerHTML = "";
-  trailGlow.setAttribute("d", "");
-  trailCore.setAttribute("d", "");
-  termEl.innerHTML = "";
-  lineCount = 0;
-  seedPath();
-  term(`<span class="dim">path reset · vertical · wait GRANT</span>`);
+  nodes.clear(); links.length = 0; trailIds = []; hop = 0;
+  cameraX = 0; targetCameraX = 0; frontierId = null; activeLane = 2;
+  waitingForGrant = true; plannedHop = -1;
+  linksG.innerHTML = ""; nodesG.innerHTML = "";
+  trailGlow.setAttribute("d", ""); trailCore.setAttribute("d", "");
+  termEl.innerHTML = ""; lineCount = 0; seedPath();
+  term(`<span class="dim">path reset · horizontal · wait GRANT</span>`);
 });
 </script>
 </body>
