@@ -235,11 +235,41 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var controllers: [HTWindowController] = []
     private var launchPicker: LaunchPickerController?
     private var cascadeIndex = 0
+    private var dockFrames: [NSImage] = []
+    private var dockFrameIndex = 0
+    private var dockTimer: Timer?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.mainMenu = buildMainMenu()
+        startMatrixDockAnimation()
         showLaunchPicker()
         NSApp.activate(ignoringOtherApps: true)
+    }
+
+    private func startMatrixDockAnimation() {
+        // Theatrical Matrix rain on the Dock tile (Finder icon stays static ICNS).
+        dockFrames.removeAll()
+        let base = Bundle.main.resourceURL?.appendingPathComponent("matrix-frames")
+        if let base {
+            for i in 0..<12 {
+                let url = base.appendingPathComponent(String(format: "frame_%02d.png", i))
+                if let img = NSImage(contentsOf: url) {
+                    dockFrames.append(img)
+                }
+            }
+        }
+        guard !dockFrames.isEmpty else { return }
+        dockTimer?.invalidate()
+        dockTimer = Timer.scheduledTimer(withTimeInterval: 0.12, repeats: true) { [weak self] _ in
+            guard let self, !self.dockFrames.isEmpty else { return }
+            let img = self.dockFrames[self.dockFrameIndex % self.dockFrames.count]
+            self.dockFrameIndex += 1
+            NSApp.dockTile.contentView = NSImageView(image: img)
+            NSApp.dockTile.display()
+        }
+        if let t = dockTimer {
+            RunLoop.main.add(t, forMode: .common)
+        }
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {

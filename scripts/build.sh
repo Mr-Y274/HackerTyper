@@ -21,6 +21,10 @@ cp "$ROOT/Resources/"*.js "$OUT/Contents/Resources/" 2>/dev/null || true
 if [[ -f "$ROOT/Resources/AppIcon.icns" ]]; then
   cp "$ROOT/Resources/AppIcon.icns" "$OUT/Contents/Resources/AppIcon.icns"
 fi
+if [[ -d "$ROOT/Resources/matrix-frames" ]]; then
+  rm -rf "$OUT/Contents/Resources/matrix-frames"
+  cp -R "$ROOT/Resources/matrix-frames" "$OUT/Contents/Resources/matrix-frames"
+fi
 
 # Clear quarantine + ad-hoc sign (local unsigned build)
 xattr -cr "$OUT" 2>/dev/null || true

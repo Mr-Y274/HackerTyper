@@ -12,11 +12,15 @@ Inspired by [hackertyper.net](https://hackertyper.net/). Pure joke / **Attrappe*
 |--------|----------------|
 | **IDE** | VS Code–style editor + terminal (idea “current”) |
 | **Exploit-Flow** | Left payload staging, right live attack log with Access Granted |
-| **Map + Terminal** | Network topology + terminal; nodes turn green/red on events |
+| **Map + Terminal** | Growing network topology + terminal; cracks cascade and new nodes keep appearing |
 
 On launch you get a multi-select dialog. Later: **Dock right-click**, **Window** menu, or **⌘O** / “Open Windows…”.
 
 Cross-window sync: when Exploit-Flow (or the IDE chain) fires Access Granted/Denied, other open windows flash and update (map nodes, IDE banner/status).
+
+## Icon
+
+Static Matrix-rain ICNS in Finder; while running, the Dock tile animates falling green glyphs (theatrical).
 
 ## Requirements
 
