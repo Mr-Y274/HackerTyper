@@ -46,6 +46,11 @@
     post({ type: "status", text: String(text || ""), ts: Date.now() });
   }
 
+  /** First character typed into a Terminal pane arms the whole theatrical session. */
+  function broadcastSessionStarted() {
+    post({ type: "sessionStarted", ts: Date.now() });
+  }
+
   global.__htEvent = function (evt) {
     if (!evt || typeof evt !== "object") return;
     if (typeof global.__htOnEvent === "function") {
@@ -53,5 +58,11 @@
     }
   };
 
-  global.HT = { HOSTS, post, broadcastAccessGranted, broadcastStatus };
+  global.HT = {
+    HOSTS,
+    post,
+    broadcastAccessGranted,
+    broadcastStatus,
+    broadcastSessionStarted,
+  };
 })(window);

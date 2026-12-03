@@ -84,8 +84,22 @@
     z-index: 2;
   }
   .term-pane {
-    display: grid; grid-template-rows: 32px 1fr; background: #0f131a; min-height: 0;
+    display: grid; grid-template-rows: 32px 1fr auto; background: #0f131a; min-height: 0;
   }
+  textarea.term-input {
+    width: 100%; border: 0; border-top: 1px solid var(--border); resize: none; outline: none;
+    background: #0c1016; color: #c9d2e0; padding: 8px 14px;
+    font-family: var(--font); font-size: 12px; line-height: 1.45; min-height: 38px; max-height: 64px;
+  }
+  textarea.term-input::placeholder { color: var(--dim); }
+  .bleed {
+    fill: none; stroke: #3a4558; stroke-width: 2; stroke-dasharray: 6 8;
+    stroke-linecap: round; opacity: 0.85;
+  }
+  .bleed.ok { stroke: #3dd68c; stroke-width: 5; stroke-dasharray: none; opacity: 0.9;
+    filter: drop-shadow(0 0 6px rgba(61,214,140,0.75)); }
+  .bleed.pending { stroke: #6a7588; }
+
   .term-h {
     display: flex; align-items: center; justify-content: space-between; padding: 0 14px;
     border-bottom: 1px solid var(--border); font-size: 11px; letter-spacing: 0.5px;
@@ -114,30 +128,20 @@
     <div class="badge" id="badge">path · hop 0</div>
     <div class="banner" id="banner"></div>
     <svg class="map" id="svg" viewBox="0 0 1100 560" preserveAspectRatio="none">
-      <defs>
-        <linearGradient id="fadeL" x1="0" y1="0" x2="1" y2="0">
-          <stop offset="0%" stop-color="#0e1219" stop-opacity="0.92"/>
-          <stop offset="100%" stop-color="#0e1219" stop-opacity="0"/>
-        </linearGradient>
-        <linearGradient id="fadeR" x1="1" y1="0" x2="0" y2="0">
-          <stop offset="0%" stop-color="#0e1219" stop-opacity="0.75"/>
-          <stop offset="100%" stop-color="#0e1219" stop-opacity="0"/>
-        </linearGradient>
-      </defs>
       <g id="world">
         <g id="lanes"></g>
         <path id="trailGlow" class="trail-glow" d=""/>
         <path id="trailCore" class="trail-core" d=""/>
+        <g id="bleeds"></g>
         <g id="links"></g>
         <g id="nodes"></g>
       </g>
-      <rect x="0" y="0" width="70" height="560" fill="url(#fadeL)" pointer-events="none"/>
-      <rect x="1030" y="0" width="70" height="560" fill="url(#fadeR)" pointer-events="none"/>
     </svg>
   </div>
   <div class="term-pane">
-    <div class="term-h"><span>Terminal</span><span>path sync</span></div>
+    <div class="term-h"><span>Terminal</span><span id="term-status">idle</span></div>
     <div class="term" id="term"></div>
+    <textarea class="term-input" id="term-input" spellcheck="false" autocomplete="off" placeholder="type in Terminal to start…" rows="2"></textarea>
   </div>
 </div>
 
@@ -151,6 +155,11 @@ const linksG = document.getElementById("links");
 const nodesG = document.getElementById("nodes");
 const trailGlow = document.getElementById("trailGlow");
 const trailCore = document.getElementById("trailCore");
+const bleedsG = document.getElementById("bleeds");
+const termInputEl = document.getElementById("term-input");
+const termStatusEl = document.getElementById("term-status");
+let sessionStarted = false;
+let autopilotTimer = null;
 
 const VIEW_W = 1100;
 const VIEW_H = 560;
@@ -272,13 +281,35 @@ function addNode(lane, meta, status, onRoute, atHop) {
 }
 function paintTrail() {
   const pts = trailIds.map((id) => nodes.get(id)).filter(Boolean);
-  if (pts.length < 2) { trailGlow.setAttribute("d", ""); trailCore.setAttribute("d", ""); return; }
-  let d = `M ${pts[0].x} ${pts[0].y}`;
+  if (bleedsG) bleedsG.innerHTML = "";
+  if (pts.length < 1) { trailGlow.setAttribute("d", ""); trailCore.setAttribute("d", ""); return; }
+  // Extend green trail OFF both screen edges
+  const bleed = 520;
+  const first = pts[0], last = pts[pts.length - 1];
+  let d = `M ${first.x - bleed} ${first.y}`;
+  d += Math.abs(first.y - first.y) < 1 ? ` L ${first.x} ${first.y}` : ` L ${first.x} ${first.y}`;
   for (let i = 1; i < pts.length; i++) {
     const a = pts[i - 1], b = pts[i], midX = (a.x + b.x) / 2;
     d += Math.abs(a.y - b.y) < 1 ? ` L ${b.x} ${b.y}` : ` C ${midX} ${a.y}, ${midX} ${b.y}, ${b.x} ${b.y}`;
   }
+  d += ` L ${last.x + bleed} ${last.y}`;
   trailGlow.setAttribute("d", d); trailCore.setAttribute("d", d);
+  // Pending / ghost path stubs also bleed past right edge
+  const maxHop = Math.max(...[...nodes.values()].map((n) => n.hop), 0);
+  nodesAtHop(maxHop).forEach((n) => {
+    const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    path.classList.add("bleed", n.status === "ok" ? "ok" : "pending");
+    path.setAttribute("d", `M ${n.x} ${n.y} L ${n.x + bleed} ${n.y}`);
+    bleedsG.appendChild(path);
+  });
+  // Left-edge stubs from earliest visible nodes
+  const minHop = Math.min(...[...nodes.values()].map((n) => n.hop));
+  nodesAtHop(minHop).forEach((n) => {
+    const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    path.classList.add("bleed", n.status === "ok" ? "ok" : "pending");
+    path.setAttribute("d", `M ${n.x - bleed} ${n.y} L ${n.x} ${n.y}`);
+    bleedsG.appendChild(path);
+  });
 }
 function setNodeStatus(id, ok) {
   const n = nodes.get(id); if (!n) return;
@@ -454,13 +485,56 @@ function applyAccess(evt) {
   setFrontier(target.id);
   if (ok) grantFrontier(target, host); else denyAndDivert(target, host);
 }
+function startAutopilot() {
+  if (autopilotTimer) return;
+  const FEED = [
+    `<span class="info">[scan]</span> probing frontier hop`,
+    `<span class="dim">[sniff]</span> ${LOOKAHEAD}-hop lookahead still visible`,
+    `<span class="warn">[hold]</span> next segment locked until GRANT`,
+    `<span class="info">[mesh]</span> cross-links overlapping lanes`,
+    `<span class="dim">[sync]</span> Access stream live…`,
+  ];
+  let tick = 0;
+  autopilotTimer = setInterval(() => {
+    if (!sessionStarted) return;
+    tick++;
+    term(FEED[tick % FEED.length]);
+    if (!frontierId || !waitingForGrant) return;
+    const frontier = nodes.get(frontierId);
+    if (!frontier || frontier.status !== "pending") return;
+    const ok = tick % 5 !== 0;
+    if (ok) grantFrontier(frontier, frontier.name); else denyAndDivert(frontier, frontier.name);
+  }, 2200);
+}
+
+function armSession(fromLocalTerminal) {
+  if (sessionStarted) return;
+  sessionStarted = true;
+  if (termStatusEl) termStatusEl.textContent = "live";
+  if (termInputEl) termInputEl.placeholder = "";
+  if (fromLocalTerminal && window.HT) HT.broadcastSessionStarted();
+  // unlock next-hop reveal + motion only after arm
+  if (trailIds.length && !frontierId) revealNextSegment();
+  else if (frontierId) ensureLookaheadFrom(hop);
+  paintTrail();
+  startAutopilot();
+  term(`<span class="ok">[start]</span> terminal armed · path live`);
+}
+
+function applyAccessGuarded(evt) {
+  if (!sessionStarted) return;
+  applyAccess(evt);
+}
+
 window.__htOnEvent = function (evt) {
   if (!evt) return;
-  if (evt.type === "accessGranted") applyAccess(evt);
-  else if (evt.type === "status") term(`<span class="info">[status]</span> ${evt.text || ""}`);
+  if (evt.type === "sessionStarted") armSession(false);
+  else if (evt.type === "accessGranted") applyAccessGuarded(evt);
+  else if (evt.type === "status" && sessionStarted) term(`<span class="info">[status]</span> ${evt.text || ""}`);
 };
+
 function seedPath() {
-  drawLanes(); trailIds = []; plannedHop = -1; hop = 0; activeLane = 2;
+  drawLanes(); trailIds = []; plannedHop = -1; hop = 0; activeLane = 2; frontierId = null;
   const seedLanes = [0, 2, 4, 5, 3];
   let prev = null;
   seedLanes.forEach((lane, i) => {
@@ -477,29 +551,16 @@ function seedPath() {
     }
     trailIds.push(n.id); prev = n;
   });
-  plannedHop = hop; paintTrail(); revealNextSegment();
-  cameraX = targetCameraX; updateBadge();
+  plannedHop = hop;
+  // Idle: show granted trail bleeding off edges, but do NOT reveal/autopilot yet
+  paintTrail();
+  cameraX = Math.max(0, (prev ? prev.x : 0) - VIEW_W * 0.22);
+  targetCameraX = cameraX;
+  updateBadge();
 }
 seedPath();
-term(`<span class="dim">horizontal map · L→R · full-height lanes · cross-links · 1–4 ways · attrappe</span>`);
-term(`<span class="info">[topo]</span> green trail · red divert · next only after GRANT`);
-const FEED = [
-  `<span class="info">[scan]</span> probing frontier hop`,
-  `<span class="dim">[sniff]</span> ${LOOKAHEAD}-hop lookahead still visible`,
-  `<span class="warn">[hold]</span> next segment locked until GRANT`,
-  `<span class="info">[mesh]</span> cross-links overlapping lanes`,
-  `<span class="dim">[sync]</span> waiting Access events…`,
-];
-let tick = 0;
-setInterval(() => {
-  tick++;
-  term(FEED[tick % FEED.length]);
-  if (!frontierId || !waitingForGrant) return;
-  const frontier = nodes.get(frontierId);
-  if (!frontier || frontier.status !== "pending") return;
-  const ok = tick % 5 !== 0;
-  if (ok) grantFrontier(frontier, frontier.name); else denyAndDivert(frontier, frontier.name);
-}, 2200);
+term(`<span class="dim">idle · type in Terminal to start · L→R · edge-bleed paths · attrappe</span>`);
+
 let frames = 0;
 (function raf() {
   frames++;
@@ -508,17 +569,37 @@ let frames = 0;
   if (frames % 30 === 0) cullBehindCamera();
   requestAnimationFrame(raf);
 })();
+
+if (termInputEl) {
+  termInputEl.addEventListener("input", () => {
+    if (termInputEl.value.length > 0) armSession(true);
+  });
+}
+
 document.addEventListener("keydown", (e) => {
+  if (e.target === termInputEl) {
+    if (e.key === "Escape") { e.preventDefault(); hardReset(); }
+    return;
+  }
   if (e.key !== "Escape") return;
   e.preventDefault();
+  hardReset();
+});
+
+function hardReset() {
+  if (autopilotTimer) { clearInterval(autopilotTimer); autopilotTimer = null; }
+  sessionStarted = false;
+  if (termStatusEl) termStatusEl.textContent = "idle";
+  if (termInputEl) { termInputEl.value = ""; termInputEl.placeholder = "type in Terminal to start…"; }
   nodes.clear(); links.length = 0; trailIds = []; hop = 0;
   cameraX = 0; targetCameraX = 0; frontierId = null; activeLane = 2;
   waitingForGrant = true; plannedHop = -1;
   linksG.innerHTML = ""; nodesG.innerHTML = "";
+  if (bleedsG) bleedsG.innerHTML = "";
   trailGlow.setAttribute("d", ""); trailCore.setAttribute("d", "");
   termEl.innerHTML = ""; lineCount = 0; seedPath();
-  term(`<span class="dim">path reset · horizontal · wait GRANT</span>`);
-});
+  term(`<span class="dim">reset · idle · type in Terminal to start</span>`);
+}
 </script>
 </body>
 </html>

@@ -312,7 +312,7 @@
     background: var(--bg-panel);
     border-top: 1px solid #2a2a2a;
     display: grid;
-    grid-template-rows: 35px 1fr;
+    grid-template-rows: auto 1fr auto;
     min-height: 0;
   }
   .panel-tabs {
@@ -348,12 +348,20 @@
     font-family: var(--font);
     font-size: 12.5px;
     line-height: 18px;
-    padding: 8px 14px 16px;
+    padding: 8px 14px 8px;
     overflow: auto;
     color: #cccccc;
     white-space: pre-wrap;
     word-break: break-word;
+    min-height: 0;
   }
+  textarea.term-input {
+    width: 100%; border: 0; border-top: 1px solid #2b2b2b; resize: none; outline: none;
+    background: #0c0c0c; color: #cccccc; padding: 8px 14px 10px;
+    font-family: var(--font); font-size: 12.5px; line-height: 18px;
+    min-height: 40px; max-height: 72px; tab-size: 4;
+  }
+  textarea.term-input::placeholder { color: #6a6a6a; }
   .term-prompt { color: #4ec9b0; }
   .term-cmd { color: #dcdcaa; }
   .term-ok { color: #89d185; }
@@ -521,7 +529,7 @@
       <div class="editor-wrap">
         <div class="gutter" id="gutter"></div>
         <div class="editor" id="editor" tabindex="0"></div>
-        <div class="hint" id="hint">Press keys to type · <kbd>Tab</kbd> accepts ghost · <kbd>Esc</kbd> clears</div>
+        <div class="hint" id="hint">Editor: keys type code · Terminal: type to start run · <kbd>Tab</kbd> ghost · <kbd>Esc</kbd> clears</div>
       </div>
 
       <div class="resize" id="resize"></div>
@@ -535,6 +543,7 @@
           <span class="right"><span>python3</span><span>zsh</span><span>^</span><span>×</span></span>
         </div>
         <div class="terminal" id="terminal"></div>
+        <textarea class="term-input" id="term-input" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off" placeholder="type in Terminal to start…" rows="2"></textarea>
       </div>
     </section>
   </div>
@@ -870,6 +879,16 @@ function highlightPython(text) {
 const editorEl = document.getElementById("editor");
 const gutterEl = document.getElementById("gutter");
 const terminalEl = document.getElementById("terminal");
+const termInputEl = document.getElementById("term-input");
+let sessionStarted = false;
+
+function armSession(fromLocalTerminal) {
+  if (sessionStarted) return;
+  sessionStarted = true;
+  if (fromLocalTerminal && window.HT) HT.broadcastSessionStarted();
+  if (!runStarted) kickoffTerminalRun();
+  if (termInputEl) termInputEl.placeholder = "";
+}
 const statusPos = document.getElementById("status-pos");
 const hintEl = document.getElementById("hint");
 const accessFlash = document.getElementById("access-flash");
@@ -912,11 +931,6 @@ function showAccessFlash(host, ok, broadcast) {
     );
   }
 }
-
-window.__htOnEvent = function (evt) {
-  if (!evt || evt.type !== "accessGranted") return;
-  showAccessFlash(evt.host || evt.hostId || "target", !!evt.ok, false);
-};
 
 let sourceIndex = 0;
 let shown = "";
@@ -1267,6 +1281,11 @@ function acceptWrongGhost() {
 }
 
 function onKey(e) {
+  // Real typing in Terminal / other fields — do not hijack
+  if (e.target && (e.target.id === "term-input" || e.target.tagName === "TEXTAREA" || e.target.tagName === "INPUT")) {
+    if (e.key === "Escape") { e.preventDefault(); resetAll(); }
+    return;
+  }
   if (e.metaKey || e.ctrlKey || e.altKey) {
     if (e.key === "l" && (e.metaKey || e.ctrlKey)) {
       e.preventDefault();
@@ -1302,10 +1321,7 @@ function onKey(e) {
     typeChars(n);
   }
 
-  // First keypress starts terminal; further keys only fill the editor
-  if (!runStarted) {
-    kickoffTerminalRun();
-  }
+  // Editor typing never starts the run — Terminal pane does
   keyCount++;
 
   if (hintEl && !hintEl.classList.contains("fade")) {
@@ -1315,12 +1331,14 @@ function onKey(e) {
 
 function resetAll() {
   stopLive();
+  sessionStarted = false;
   sourceIndex = 0;
   shown = "";
   termLog = "";
   liveLine = "";
   keyCount = 0;
   runStarted = false;
+  if (termInputEl) { termInputEl.value = ""; termInputEl.placeholder = "type in Terminal to start…"; }
   lineIndex = 0;
   spinFrame = 0;
   progressPct = 0;
@@ -1351,9 +1369,34 @@ function seedOpenFile() {
 
 document.addEventListener("keydown", onKey);
 editorEl.addEventListener("click", () => editorEl.focus());
-document.body.addEventListener("click", () => editorEl.focus());
+document.body.addEventListener("click", (ev) => {
+  if (ev.target === termInputEl || (termInputEl && termInputEl.contains(ev.target))) return;
+  if (ev.target && (ev.target.closest && ev.target.closest(".panel"))) return;
+  editorEl.focus();
+});
+
+if (termInputEl) {
+  termInputEl.addEventListener("input", () => {
+    if (termInputEl.value.length > 0) armSession(true);
+  });
+  termInputEl.addEventListener("keydown", (e) => {
+    // keep normal textarea editing; Esc resets
+    if (e.key === "Escape") { e.preventDefault(); resetAll(); }
+  });
+}
+
+window.__htOnEvent = function (evt) {
+  if (!evt) return;
+  if (evt.type === "sessionStarted") armSession(false);
+  else if (evt.type === "accessGranted") {
+    showAccessFlash(evt.host || evt.hostId || "target", !!evt.ok, false);
+  }
+};
 
 seedOpenFile();
+termLog = PROMPT + `<span class="term-dim">idle · type in Terminal to start…</span>\n`;
+liveLine = "";
+renderTerminal();
 editorEl.focus();
 
 setTimeout(() => {
