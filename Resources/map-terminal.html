@@ -273,31 +273,23 @@ function paintTrail() {
   const pts = trailIds.map((id) => nodes.get(id)).filter(Boolean);
   if (bleedsG) bleedsG.innerHTML = "";
   if (pts.length < 1) { trailGlow.setAttribute("d", ""); trailCore.setAttribute("d", ""); return; }
-  // Extend green trail OFF both screen edges
-  const bleed = 520;
-  const first = pts[0], last = pts[pts.length - 1];
-  let d = `M ${first.x - bleed} ${first.y}`;
-  d += Math.abs(first.y - first.y) < 1 ? ` L ${first.x} ${first.y}` : ` L ${first.x} ${first.y}`;
+  // Green trail: soft left bleed (past edge) but STOP at last granted node — no leading protrusion
+  const leftBleed = 420;
+  const first = pts[0];
+  let d = `M ${first.x - leftBleed} ${first.y} L ${first.x} ${first.y}`;
   for (let i = 1; i < pts.length; i++) {
     const a = pts[i - 1], b = pts[i], midX = (a.x + b.x) / 2;
     d += Math.abs(a.y - b.y) < 1 ? ` L ${b.x} ${b.y}` : ` C ${midX} ${a.y}, ${midX} ${b.y}, ${b.x} ${b.y}`;
   }
-  d += ` L ${last.x + bleed} ${last.y}`;
   trailGlow.setAttribute("d", d); trailCore.setAttribute("d", d);
-  // Pending / ghost path stubs also bleed past right edge
+  // Forward edge bleed: dashed gray only (never green) so the tip doesn't look stuck out
+  const rightBleed = 480;
   const maxHop = Math.max(...[...nodes.values()].map((n) => n.hop), 0);
   nodesAtHop(maxHop).forEach((n) => {
+    if (n.status === "ok") return; // granted tip ends on the node
     const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
-    path.classList.add("bleed", n.status === "ok" ? "ok" : "pending");
-    path.setAttribute("d", `M ${n.x} ${n.y} L ${n.x + bleed} ${n.y}`);
-    bleedsG.appendChild(path);
-  });
-  // Left-edge stubs from earliest visible nodes
-  const minHop = Math.min(...[...nodes.values()].map((n) => n.hop));
-  nodesAtHop(minHop).forEach((n) => {
-    const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
-    path.classList.add("bleed", n.status === "ok" ? "ok" : "pending");
-    path.setAttribute("d", `M ${n.x - bleed} ${n.y} L ${n.x} ${n.y}`);
+    path.classList.add("bleed", "pending");
+    path.setAttribute("d", `M ${n.x} ${n.y} L ${n.x + rightBleed} ${n.y}`);
     bleedsG.appendChild(path);
   });
 }
