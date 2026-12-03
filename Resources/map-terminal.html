@@ -160,17 +160,28 @@ window.__htOnEvent = function (evt) {
   }
 };
 
-// Local ambience — idle map chatter (no real network)
-term(`<span class="dim">map online · waiting for Exploit-Flow / IDE events…</span>`);
-term(`<span class="info">[topo]</span> 4 nodes pending · attrappe sync ready`);
+const MAP_FEED = [
+  `<span class="info">[topo]</span> link heat gateway ↔ dc01`,
+  `<span class="dim">[sniff]</span> ARP whisper costume · no packets leave this Mac`,
+  `<span class="ok">[ok]</span> route table illusion refreshed`,
+  `<span class="info">[dns]</span> leak theatre · cdn-update.astra.lab`,
+  `<span class="warn">[edge]</span> jumpbox filtered · honeypot badge`,
+  `<span class="dim">[sync]</span> waiting on Access events from Exploit-Flow / IDE…`,
+  `<span class="info">[flow]</span> C2 channel costume · ws://c2.astra.lab`,
+  `<span class="ok">[ok]</span> node heartbeat · 4 hosts painted`,
+];
+
+term(`<span class="dim">map online · steady feed forever · attrappe</span>`);
+term(`<span class="info">[topo]</span> 4 nodes pending · sync ready`);
 
 let ambient = 0;
 setInterval(() => {
   ambient++;
-  if (ambient % 7 === 0) {
-    term(`<span class="dim">[heartbeat]</span> topology idle tick #${ambient}`);
+  term(MAP_FEED[ambient % MAP_FEED.length]);
+  if (ambient % 9 === 0) {
+    term(`<span class="dim">[heartbeat]</span> topology tick #${ambient}`);
   }
-}, 1800);
+}, 2100);
 
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape") {

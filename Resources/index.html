@@ -876,13 +876,19 @@ const accessFlash = document.getElementById("access-flash");
 const accessBanner = document.getElementById("access-banner");
 const statusBar = document.querySelector(".statusbar");
 
+/* Opening Access flashes (half of prior burst) + forever cycle */
 const ACCESS_MOMENTS = [
-  { tick: 48, hostId: "dc01", ok: true },
-  { tick: 90, hostId: "filesrv", ok: true },
-  { tick: 120, hostId: "jump", ok: false },
-  { tick: 150, hostId: "gateway", ok: true },
+  { tick: 55, hostId: "dc01", ok: true },
+  { tick: 110, hostId: "filesrv", ok: true },
+];
+const ACCESS_CYCLE = [
+  { hostId: "gateway", ok: true },
+  { hostId: "jump", ok: false },
+  { hostId: "dc01", ok: true },
+  { hostId: "filesrv", ok: true },
 ];
 const firedAccess = new Set();
+let accessCycleIdx = 0;
 
 function showAccessFlash(host, ok, broadcast) {
   accessBanner.textContent = ok ? `ACCESS GRANTED — ${host}` : `ACCESS DENIED — ${host}`;
@@ -1167,22 +1173,18 @@ function kickoffTerminalRun() {
   tickCount = 0;
   lineIndex = 0;
 
+  // Half-sized opening dump (was ~11 lines)
   termLog = PROMPT + `<span class="term-cmd">python3 src/exploit_chain.py max --live</span>\n`;
   appendLog(`<span class="term-dim">${ts()}</span> <span class="term-info">[INFO]</span> ShadowNet boot · attrappe mode`);
-  appendLog(`<span class="term-spin">⠋</span> loading scanner / sniffer / ssh_break / shells / crypto_ops`);
-  appendLog(`<span class="term-dim">${ts()}</span> <span class="term-info">[INFO]</span> === SHADOW-NET START run_id=a8f3c91e2b01 operator=max ===`);
-  appendLog(`<span class="term-ok">[OK]</span> scope loaded · 4 hosts painted on the board`);
-  appendLog(`<span class="term-dim">  ├─</span> gateway.lab     <span class="term-dim">10.0.0.1</span>   <span class="term-spin">⠋</span> SYN…`);
-  appendLog(`<span class="term-dim">  ├─</span> dc01.corp.local <span class="term-dim">10.0.0.10</span>  <span class="term-spin">⠙</span> sniffing`);
-  appendLog(`<span class="term-dim">  ├─</span> filesrv01       <span class="term-dim">10.0.0.42</span>  <span class="term-spin">⠹</span> spraying`);
-  appendLog(`<span class="term-dim">  └─</span> jumpbox         <span class="term-dim">10.0.0.77</span>  <span class="term-spin">⠸</span> pivoting`);
+  appendLog(`<span class="term-ok">[OK]</span> scope loaded · 4 hosts · PacketTap up`);
+  appendLog(`<span class="term-dim">  ├─</span> gateway.lab <span class="term-dim">10.0.0.1</span> · dc01 <span class="term-dim">10.0.0.10</span>`);
+  appendLog(`<span class="term-dim">  └─</span> filesrv01 <span class="term-dim">10.0.0.42</span> · jumpbox <span class="term-dim">10.0.0.77</span>`);
   appendLog(`<span class="term-info">[NET]</span> ${CONN_FLICKER[0]}`);
-  appendLog(`<span class="term-info">[NET]</span> ${CONN_FLICKER[1]}`);
-  appendLog(`<span class="term-dim">${ts()}</span> <span class="term-info">[INFO]</span> PacketTap up · workers=256 · bpf=tcp or udp`);
   liveLine = buildLiveLine();
   renderTerminal();
 
   firedAccess.clear();
+  accessCycleIdx = 0;
   stopLive();
   liveTimer = setInterval(() => {
     tickCount++;
@@ -1191,30 +1193,38 @@ function kickoffTerminalRun() {
       progressPct = Math.min(97, progressPct + 1 + (tickCount % 3 === 0 ? 1 : 0));
     }
     if (tickCount % 14 === 0) statusIdx++;
-    if (tickCount % 18 === 0) {
+    // Steady forever stream
+    if (tickCount % 16 === 0) {
       const conn = CONN_FLICKER[tickCount % CONN_FLICKER.length];
       appendLog(`<span class="term-info">[NET]</span> ${conn}  <span class="term-dim">rtt=${12 + (tickCount % 40)}ms</span>`);
     }
-    if (tickCount % 22 === 0) {
-      appendLog(`<span class="term-dim">${ts()}</span> <span class="term-spin">${SPIN[spinFrame % SPIN.length]}</span> probe batch #${Math.floor(tickCount / 22)} · sockets open=${40 + (tickCount % 80)}`);
+    if (tickCount % 20 === 0) {
+      appendLog(`<span class="term-dim">${ts()}</span> <span class="term-spin">${SPIN[spinFrame % SPIN.length]}</span> probe batch #${Math.floor(tickCount / 20)} · sockets=${40 + (tickCount % 80)}`);
     }
-    if (tickCount % 12 === 0) {
+    if (tickCount % 11 === 0) {
       if (lineIndex >= TERMINAL_LINES.length) {
         lineIndex = 0;
-        appendLog(`<span class="term-dim"># re-arming chain…</span>`);
+        appendLog(`<span class="term-dim"># chain loops forever · attrappe</span>`);
         progressPct = Math.max(12, progressPct - 30);
       }
       appendLog(`<span class="term-dim">${ts()}</span> ${TERMINAL_LINES[lineIndex]}`);
       lineIndex++;
       progressPct = Math.min(99, progressPct + 2);
     }
-    // Theatrical Access Granted moments → sync other windows
+    // Opening Access flashes (2)
     for (const m of ACCESS_MOMENTS) {
-      if (tickCount === m.tick && !firedAccess.has(m.hostId + m.tick)) {
-        firedAccess.add(m.hostId + m.tick);
+      if (tickCount === m.tick && !firedAccess.has(m.hostId + ":" + m.tick)) {
+        firedAccess.add(m.hostId + ":" + m.tick);
         const host = (window.HT && HT.HOSTS.find((h) => h.id === m.hostId)) || { id: m.hostId, name: m.hostId };
         showAccessFlash(host.name, m.ok, true);
       }
+    }
+    // Forever Access cycle after opening (~every 90 ticks ≈ 8s)
+    if (tickCount > 130 && tickCount % 90 === 0) {
+      const m = ACCESS_CYCLE[accessCycleIdx % ACCESS_CYCLE.length];
+      accessCycleIdx++;
+      const host = (window.HT && HT.HOSTS.find((h) => h.id === m.hostId)) || { id: m.hostId, name: m.hostId };
+      showAccessFlash(host.name, m.ok, true);
     }
     liveLine = buildLiveLine();
     renderTerminal();
@@ -1320,6 +1330,7 @@ function resetAll() {
   ghostWrong = false;
   ghostPinnedAt = -1;
   firedAccess.clear();
+  accessCycleIdx = 0;
   if (accessFlash) accessFlash.className = "access-flash";
   if (statusBar) statusBar.classList.remove("access-ok", "access-fail");
   seedOpenFile();
