@@ -269,24 +269,40 @@ function addNode(lane, meta, status, onRoute, atHop) {
   };
   nodes.set(n.id, n); makeNodeEl(n); updateBadge(); return n;
 }
-function paintTrail() {
-  const pts = trailIds.map((id) => nodes.get(id)).filter(Boolean);
-  if (bleedsG) bleedsG.innerHTML = "";
-  if (pts.length < 1) { trailGlow.setAttribute("d", ""); trailCore.setAttribute("d", ""); return; }
-  // Green trail: soft left bleed (past edge) but STOP at last granted node — no leading protrusion
-  const leftBleed = 420;
-  const first = pts[0];
-  let d = `M ${first.x - leftBleed} ${first.y} L ${first.x} ${first.y}`;
-  for (let i = 1; i < pts.length; i++) {
-    const a = pts[i - 1], b = pts[i], midX = (a.x + b.x) / 2;
-    d += Math.abs(a.y - b.y) < 1 ? ` L ${b.x} ${b.y}` : ` C ${midX} ${a.y}, ${midX} ${b.y}, ${b.x} ${b.y}`;
+/** Joinable segment using the exact same curves as `linkPath` / drawn edges. */
+function trailSegment(a, b, continuing) {
+  const midX = (a.x + b.x) / 2;
+  if (Math.abs(a.y - b.y) < 1) {
+    return continuing ? ` L ${b.x} ${b.y}` : `M ${a.x} ${a.y} L ${b.x} ${b.y}`;
   }
-  trailGlow.setAttribute("d", d); trailCore.setAttribute("d", d);
-  // Forward edge bleed: dashed gray only (never green) so the tip doesn't look stuck out
+  return continuing
+    ? ` C ${midX} ${a.y}, ${midX} ${b.y}, ${b.x} ${b.y}`
+    : `M ${a.x} ${a.y} C ${midX} ${a.y}, ${midX} ${b.y}, ${b.x} ${b.y}`;
+}
+
+function paintTrail() {
+  const ids = trailIds.filter((id) => nodes.has(id));
+  if (bleedsG) bleedsG.innerHTML = "";
+  if (ids.length < 2) {
+    trailGlow.setAttribute("d", "");
+    trailCore.setAttribute("d", "");
+  } else {
+    // Green trail = granted route edges only (same curves as links). Stops at last granted node.
+    let d = "";
+    for (let i = 1; i < ids.length; i++) {
+      const a = nodes.get(ids[i - 1]);
+      const b = nodes.get(ids[i]);
+      if (!a || !b) continue;
+      d += trailSegment(a, b, !!d);
+    }
+    trailGlow.setAttribute("d", d);
+    trailCore.setAttribute("d", d);
+  }
+  // Forward edge bleed: dashed gray only (never green)
   const rightBleed = 480;
   const maxHop = Math.max(...[...nodes.values()].map((n) => n.hop), 0);
   nodesAtHop(maxHop).forEach((n) => {
-    if (n.status === "ok") return; // granted tip ends on the node
+    if (n.status === "ok") return;
     const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
     path.classList.add("bleed", "pending");
     path.setAttribute("d", `M ${n.x} ${n.y} L ${n.x + rightBleed} ${n.y}`);
