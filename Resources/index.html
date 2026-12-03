@@ -879,14 +879,14 @@ const statusBar = document.querySelector(".statusbar");
 
 /* Opening Access flashes (half of prior burst) + forever cycle */
 const ACCESS_MOMENTS = [
-  { tick: 55, hostId: "dc01", ok: true },
-  { tick: 110, hostId: "filesrv", ok: true },
+  { tick: 55, hostId: "dc01" },
+  { tick: 110, hostId: "filesrv" },
 ];
 const ACCESS_CYCLE = [
-  { hostId: "gateway", ok: true },
-  { hostId: "jump", ok: false },
-  { hostId: "dc01", ok: true },
-  { hostId: "filesrv", ok: true },
+  { hostId: "gateway" },
+  { hostId: "jump" },
+  { hostId: "dc01" },
+  { hostId: "filesrv" },
 ];
 const firedAccess = new Set();
 let accessCycleIdx = 0;
@@ -1212,7 +1212,7 @@ function kickoffTerminalRun() {
       if (tickCount === m.tick && !firedAccess.has(m.hostId + ":" + m.tick)) {
         firedAccess.add(m.hostId + ":" + m.tick);
         const host = (window.HT && HT.HOSTS.find((h) => h.id === m.hostId)) || { id: m.hostId, name: m.hostId };
-        showAccessFlash(host.name, m.ok, true);
+        showAccessFlash(host.name, HT.rollAccessOk(), true);
       }
     }
     // Forever Access cycle after opening (~every 90 ticks ≈ 8s)
@@ -1220,7 +1220,7 @@ function kickoffTerminalRun() {
       const m = ACCESS_CYCLE[accessCycleIdx % ACCESS_CYCLE.length];
       accessCycleIdx++;
       const host = (window.HT && HT.HOSTS.find((h) => h.id === m.hostId)) || { id: m.hostId, name: m.hostId };
-      showAccessFlash(host.name, m.ok, true);
+      showAccessFlash(host.name, HT.rollAccessOk(), true);
     }
     liveLine = buildLiveLine();
     renderTerminal();

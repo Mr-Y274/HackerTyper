@@ -530,7 +530,7 @@ function startAutopilot() {
     if (!frontierId || !waitingForGrant) return;
     const frontier = nodes.get(frontierId);
     if (!frontier || frontier.status !== "pending") return;
-    const ok = tick % 5 !== 0;
+    const ok = HT.rollAccessOk();
     if (ok) grantFrontier(frontier, frontier.name); else denyAndDivert(frontier, frontier.name);
   }, 2200);
 }

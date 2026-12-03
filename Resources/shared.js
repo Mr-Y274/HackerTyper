@@ -51,6 +51,11 @@
     post({ type: "sessionStarted", ts: Date.now() });
   }
 
+  /** Theatrical access outcome: ~40% GRANTED, ~60% DENIED. */
+  function rollAccessOk() {
+    return Math.random() < 0.4;
+  }
+
   global.__htEvent = function (evt) {
     if (!evt || typeof evt !== "object") return;
     if (typeof global.__htOnEvent === "function") {
@@ -64,5 +69,6 @@
     broadcastAccessGranted,
     broadcastStatus,
     broadcastSessionStarted,
+    rollAccessOk,
   };
 })(window);
